@@ -1,0 +1,3718 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>ЧИРИК 120 ШЕСНАРЬ: DRAG PRO</title>
+    <!-- Telegram Mini App SDK -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=Inter:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --tg-safe-top: env(safe-area-inset-top, 0px);
+            --tg-safe-bottom: env(safe-area-inset-bottom, 0px);
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none !important;
+            -webkit-user-select: none !important;
+            -webkit-touch-callout: none !important;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: auto;
+            min-height: 100%;
+            overflow-x: hidden;
+            overflow-y: auto !important;
+            -webkit-overflow-scrolling: touch;
+            touch-action: pan-y;
+            background: #090b10;
+            font-family: 'Inter', sans-serif;
+            color: #f8fafc;
+        }
+        body.in-race {
+            overflow: hidden !important;
+            height: 100dvh;
+            overscroll-behavior: none;
+            touch-action: none;
+        }
+        .font-display {
+            font-family: 'Chakra Petch', sans-serif;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        button, .game-btn, .pedal-btn {
+            user-select: none !important;
+            -webkit-user-select: none !important;
+            -webkit-touch-callout: none !important;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .pedal-btn {
+            touch-action: none !important;
+            transition: transform 0.05s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.05s ease;
+            backdrop-filter: blur(8px);
+        }
+        .pedal-btn.active, .pedal-btn:active {
+            transform: scale(0.95) translateY(2px);
+            filter: brightness(1.22);
+        }
+        .hud-safe-top {
+            padding-top: max(0.5rem, var(--tg-safe-top));
+        }
+        .cockpit-safe-bottom {
+            padding-bottom: max(0.6rem, var(--tg-safe-bottom));
+        }
+        .flow-screen {
+            position: relative;
+            width: 100%;
+            min-height: 100vh;
+            overflow-y: visible;
+            padding-top: max(0.75rem, var(--tg-safe-top));
+            padding-bottom: 105px;
+        }
+        .flow-screen button, .flow-screen select {
+            touch-action: manipulation;
+        }
+        @keyframes dangerBlink {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.45; transform: scale(1.03); }
+        }
+        .valve-danger-blink {
+            animation: dangerBlink 0.28s infinite;
+        }
+        @keyframes titlePulse {
+            0%, 100% { text-shadow: 0 0 15px rgba(249, 115, 22, 0.75), 0 0 32px rgba(239, 68, 68, 0.4); }
+            50% { text-shadow: 0 0 22px rgba(251, 191, 36, 0.95), 0 0 42px rgba(249, 115, 22, 0.7); }
+        }
+        .title-glow {
+            animation: titlePulse 2.8s infinite alternate;
+        }
+    </style>
+</head>
+<body class="relative w-full bg-[#090b10]">
+
+    <!-- ЭКРАН ЗАЕЗДА (#raceScreen) -->
+    <div id="raceScreen" class="hidden fixed inset-0 z-20 overflow-hidden">
+        <canvas id="gameCanvas" class="absolute inset-0 w-full h-full z-0"></canvas>
+
+        <!-- ВЕРХНИЙ HUD -->
+        <div id="hudTop" class="absolute top-0 left-0 right-0 z-10 px-2 sm:px-3 hud-safe-top flex flex-col gap-1.5 pointer-events-none max-w-full">
+            <div class="w-full flex justify-between items-stretch gap-1.5 sm:gap-2.5 min-w-0">
+                <div class="flex-1 min-w-0 bg-slate-950/88 backdrop-blur-md border border-white/15 rounded-2xl px-2.5 py-1.5 sm:px-4 sm:py-2 shadow-xl flex flex-col justify-center">
+                    <div class="flex items-center justify-between text-[10px] sm:text-xs font-bold uppercase tracking-wider mb-1 gap-1">
+                        <span id="stageTitleHud" class="text-orange-400 truncate">ЭТАП 1/11: ВАЗ-2107 СТОК</span>
+                        <span id="distHud" class="font-display text-slate-300 shrink-0">0 / 402 м</span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden mb-1">
+                        <div id="playerDistBar" class="h-full bg-gradient-to-r from-orange-500 to-amber-400 transition-all duration-75" style="width: 0%"></div>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="rivalDistBar" class="h-full bg-gradient-to-r from-rose-600 to-rose-400 transition-all duration-75" style="width: 0%"></div>
+                    </div>
+                    <div class="flex justify-between text-[9px] sm:text-[10px] text-slate-400 mt-0.5 font-semibold gap-1">
+                        <span id="pilotHudLabel" class="text-amber-300 truncate">■ ПИЛОТ #120 (ВАЗ-2110)</span>
+                        <span id="rivalLegendHud" class="text-rose-400 truncate shrink-0">■ ВАЗ-2107</span>
+                    </div>
+                </div>
+
+                <div class="flex items-stretch gap-1.5 shrink-0">
+                    <div class="bg-slate-950/88 backdrop-blur-md border border-emerald-500/30 rounded-2xl px-2.5 py-1.5 sm:px-3.5 sm:py-2 flex flex-col items-end justify-center shadow-xl">
+                        <span class="text-[9px] uppercase tracking-wider text-slate-400 font-bold">Баланс</span>
+                        <span id="moneyDisplay" class="font-display text-sm sm:text-xl font-black text-emerald-400 leading-tight">5 000 ₽</span>
+                        <span id="powerSpecHud" class="text-[9px] sm:text-[10px] text-slate-300 font-semibold">120-й • 98 л.с.</span>
+                    </div>
+
+                    <button id="openGarageHudBtn" type="button" class="game-btn pointer-events-auto px-2.5 sm:px-3.5 rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 hover:brightness-110 active:scale-95 text-slate-950 font-display font-black text-[11px] sm:text-sm uppercase tracking-wider shadow-lg transition cursor-pointer flex items-center justify-center">
+                        🔧 ГАРАЖ
+                    </button>
+
+                    <button id="soundToggleBtn" type="button" aria-label="Звук" class="game-btn pointer-events-auto w-10 sm:w-11 rounded-2xl bg-slate-950/88 hover:bg-slate-800 border border-white/15 flex items-center justify-center text-slate-200 shadow-lg transition cursor-pointer">
+                        <svg id="iconSoundOn" class="w-5 h-5 text-orange-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+                        </svg>
+                        <svg id="iconSoundOff" class="hidden w-5 h-5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Приборная панель заезда -->
+            <div class="w-full flex flex-col items-center gap-1">
+                <div class="w-full max-w-2xl bg-slate-950/92 backdrop-blur-md border border-white/15 rounded-2xl px-3 py-1.5 sm:px-4 sm:py-2 shadow-2xl flex items-center justify-between gap-2 sm:gap-4">
+                    <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+                        <div class="relative w-16 h-11 sm:w-20 sm:h-12 flex items-end justify-center shrink-0">
+                            <svg viewBox="0 0 120 72" class="w-full h-full overflow-visible">
+                                <path d="M 12 64 A 48 48 0 0 1 108 64" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="10" stroke-linecap="round"/>
+                                <path d="M 88 22 A 48 48 0 0 1 108 64" fill="none" stroke="#ef4444" stroke-width="10" stroke-linecap="round"/>
+                                <g id="tachoNeedle" transform="rotate(-90, 60, 64)">
+                                    <line x1="60" y1="64" x2="60" y2="20" stroke="#f97316" stroke-width="4" stroke-linecap="round"/>
+                                    <circle cx="60" cy="64" r="6" fill="#ffffff"/>
+                                </g>
+                            </svg>
+                        </div>
+
+                        <div class="flex flex-col min-w-0">
+                            <div class="flex items-baseline gap-1">
+                                <span id="rpmDigitalDisplay" class="font-display text-lg sm:text-2xl font-black text-white leading-none">900</span>
+                                <span class="text-[9px] sm:text-[10px] font-bold text-slate-400">RPM</span>
+                            </div>
+                            <span id="redlineLabelHud" class="text-[9px] sm:text-[10px] font-black text-rose-400 uppercase tracking-tight truncate">
+                                7100 = ГНЁТ КЛАПАНА!
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                        <div class="flex flex-col items-center px-2.5 py-0.5 rounded-xl bg-slate-900 border border-amber-500/40">
+                            <span class="text-[8px] font-bold uppercase tracking-widest text-amber-400">КПП</span>
+                            <span id="topGearDisplay" class="font-display text-xl sm:text-2xl font-black text-white leading-none">N</span>
+                        </div>
+
+                        <div class="flex flex-col items-center px-2 py-0.5 rounded-xl bg-slate-900 border border-white/10">
+                            <span class="text-[8px] font-bold uppercase tracking-widest text-slate-400">ОЖ</span>
+                            <span id="tempDigitalDisplay" class="font-display text-sm sm:text-base font-black text-emerald-400 leading-tight">90°C</span>
+                        </div>
+
+                        <div class="hidden sm:flex flex-col items-center px-2 py-0.5 rounded-xl bg-slate-900 border border-white/10">
+                            <span class="text-[8px] font-bold uppercase tracking-widest text-slate-400">ШИНЫ</span>
+                            <span id="tireTempHud" class="font-display text-base font-black text-amber-300 leading-tight">40%</span>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col items-end shrink-0">
+                        <div class="flex items-baseline gap-1">
+                            <span id="speedDigitalDisplay" class="font-display text-lg sm:text-2xl font-black text-sky-300 leading-none">0</span>
+                            <span class="text-[9px] sm:text-[10px] font-bold text-slate-400">КМ/Ч</span>
+                        </div>
+                        <div class="flex items-center gap-1.5 text-[9px] sm:text-[10px] font-bold text-slate-400">
+                            <span>БУСТ: <span id="boostDigitalDisplay" class="text-amber-300">0.0</span></span>
+                            <span class="sm:hidden">ШИНЫ: <span id="tireTempMobile" class="text-amber-300">40%</span></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="w-full max-w-2xl h-1.5 bg-slate-900/90 rounded-full overflow-hidden border border-white/10">
+                    <div id="rpmLinearBar" class="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-600 transition-all duration-75" style="width: 12%"></div>
+                </div>
+
+                <div id="raceStatusBanner" class="px-3 py-1 rounded-full bg-slate-900/90 border border-white/15 text-[10px] sm:text-xs font-black uppercase tracking-wider text-amber-300 shadow-lg text-center max-w-full truncate">
+                    ФАЗА ПРОГРЕВА! ЗАЖМИ «ПРОГРЕВ» + «ГАЗ» ДЛЯ ЗАЦЕПА ШИН!
+                </div>
+
+                <div id="valveWarningBanner" class="hidden px-3 py-0.5 rounded-full bg-rose-600 text-white text-[10px] sm:text-xs font-black uppercase tracking-wider valve-danger-blink shadow-lg shadow-rose-600/50">
+                    ⚠️ ПЕРЕКРУТ / ПЕРЕГРЕВ! СЕЙЧАС ЗАГНЁТ КЛАПАНА! ⚠️
+                </div>
+            </div>
+        </div>
+
+        <!-- НИЖНЯЯ ПАНЕЛЬ ПЕДАЛЕЙ И КПП -->
+        <div id="cockpitControls" class="absolute bottom-0 left-0 right-0 w-full z-20 px-2 pt-2 cockpit-safe-bottom flex flex-col gap-1.5 pointer-events-none">
+            <div id="trafficSteerRow" class="hidden pointer-events-auto w-full max-w-md mx-auto grid grid-cols-2 gap-2">
+                <button id="btnLaneLeft" type="button" class="pedal-btn game-btn py-2.5 rounded-2xl bg-indigo-600/85 border-2 border-indigo-300 text-white font-display font-black text-sm uppercase tracking-wider shadow-lg cursor-pointer">
+                    ⬅️ ВЛЕВО [A]
+                </button>
+                <button id="btnLaneRight" type="button" class="pedal-btn game-btn py-2.5 rounded-2xl bg-indigo-600/85 border-2 border-indigo-300 text-white font-display font-black text-sm uppercase tracking-wider shadow-lg cursor-pointer">
+                    ВПРАВО [D] ➡️
+                </button>
+            </div>
+
+            <div class="w-full flex items-stretch justify-between gap-1.5 sm:gap-2.5">
+                <!-- СЕКВЕНТАЛЬНАЯ КПП -->
+                <div class="pointer-events-auto flex-1 min-w-0 max-w-[235px] bg-slate-950/92 backdrop-blur-md border-2 border-amber-500/55 rounded-3xl p-1.5 sm:p-2 flex items-center justify-between gap-1 shadow-2xl">
+                    <button id="btnShiftDown" type="button" class="pedal-btn game-btn flex-1 min-w-0 h-20 sm:h-24 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-white/15 flex flex-col items-center justify-center text-white cursor-pointer">
+                        <span class="font-display font-black text-xl sm:text-2xl leading-none">−</span>
+                        <span class="text-[8px] sm:text-[10px] font-bold uppercase text-slate-300 mt-0.5">ВНИЗ</span>
+                        <span class="text-[8px] text-slate-400 font-semibold">[Q/←]</span>
+                    </button>
+
+                    <div class="flex flex-col items-center justify-center px-1 shrink-0">
+                        <span class="text-[8px] uppercase tracking-widest text-amber-400 font-bold">КПП</span>
+                        <div id="gearDisplay" class="font-display text-3xl sm:text-4xl font-black text-white leading-none my-0.5">N</div>
+                        <span id="maxGearBadge" class="text-[8px] text-slate-400 uppercase font-semibold">5-ST</span>
+                    </div>
+
+                    <button id="btnShiftUp" type="button" class="pedal-btn game-btn flex-1 min-w-0 h-20 sm:h-24 rounded-2xl bg-gradient-to-b from-amber-500/45 to-orange-700/75 border border-amber-400/85 flex flex-col items-center justify-center text-white cursor-pointer">
+                        <span class="font-display font-black text-xl sm:text-2xl leading-none">+</span>
+                        <span class="text-[8px] sm:text-[10px] font-bold uppercase text-amber-100 mt-0.5">ВВЕРХ</span>
+                        <span class="text-[8px] text-amber-200 font-semibold">[E/→]</span>
+                    </button>
+                </div>
+
+                <!-- ПРОГРЕВ + NOS -->
+                <div class="pointer-events-auto flex flex-col gap-1.5 w-24 sm:w-32 shrink-0 justify-between">
+                    <button id="btnBurnout" type="button" class="pedal-btn game-btn flex-1 rounded-2xl bg-gradient-to-r from-amber-500/45 to-orange-700/75 border-2 border-amber-400/90 flex flex-col items-center justify-center px-1 shadow-xl cursor-pointer">
+                        <span class="font-display font-black text-[11px] sm:text-xs text-white uppercase leading-none">🔥 ПРОГРЕВ</span>
+                        <span class="text-[8px] sm:text-[9px] text-amber-200 font-semibold mt-0.5">[B / SPACE]</span>
+                    </button>
+
+                    <button id="btnNos" type="button" class="pedal-btn game-btn flex-1 rounded-2xl bg-gradient-to-r from-sky-500/45 to-blue-900/80 border-2 border-sky-400/90 flex flex-col items-center justify-center px-1.5 shadow-xl cursor-pointer">
+                        <div class="flex items-center gap-1">
+                            <span class="font-display font-black text-[11px] sm:text-xs text-white leading-none">⚡ NOS</span>
+                            <span id="nosAmountText" class="text-[8px] sm:text-[9px] text-sky-200 font-bold">НЕТ</span>
+                        </div>
+                        <div class="w-full h-1.5 bg-slate-900/90 rounded-full overflow-hidden mt-1 border border-white/15">
+                            <div id="nosChargeBar" class="h-full bg-sky-400 transition-all duration-75" style="width: 0%"></div>
+                        </div>
+                    </button>
+                </div>
+
+                <!-- ПЕДАЛЬ «ГАЗ» -->
+                <button id="btnGas" type="button" class="pedal-btn game-btn pointer-events-auto flex-1 min-w-0 max-w-[235px] h-[94px] sm:h-[114px] rounded-3xl bg-gradient-to-b from-orange-500/50 to-red-900/80 border-2 border-orange-400/95 flex flex-col items-center justify-center gap-0.5 shadow-2xl cursor-pointer">
+                    <span class="font-display font-black text-2xl sm:text-3xl text-white tracking-wider">ГАЗ</span>
+                    <span class="text-[9px] sm:text-xs text-orange-100 font-bold uppercase tracking-wide">120 ШЕСНАРЬ [W/↑]</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ГЛАВНОЕ МЕНЮ (#menuScreen) -->
+    <div id="menuScreen" class="flow-screen flex flex-col items-center px-3 sm:px-4 bg-[#090b10]">
+        <div class="max-w-2xl w-full bg-slate-900/95 border border-orange-500/40 rounded-3xl p-4 sm:p-6 text-center shadow-2xl">
+            <div class="flex flex-wrap items-center justify-center gap-1.5 mb-2">
+                <span class="px-2.5 py-1 rounded-full bg-orange-500/20 border border-orange-400/40 text-orange-300 text-[11px] font-bold uppercase tracking-wider">
+                    ВАЗ-2110 • 21120 (16V)
+                </span>
+                <span id="welcomePilotBadge" class="px-2.5 py-1 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-300 text-[11px] font-bold">
+                    👤 Пилот #120
+                </span>
+                <span id="menuMoneyBadge" class="px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[11px] font-display font-black">
+                    5 000 ₽
+                </span>
+            </div>
+
+            <h1 class="font-display text-2xl sm:text-4xl font-black uppercase tracking-tight text-white title-glow mb-1.5">
+                ЧИРИК 120 ШЕСНАРЬ: DRAG PRO
+            </h1>
+            <p class="text-slate-300 text-xs sm:text-sm mb-3 leading-relaxed">
+                От сток «семёрки» (156 км/ч) до <strong class="text-sky-300">Bugatti Chiron</strong>, <strong class="text-amber-300">Mercedes-Benz T80 (347 км/ч)</strong> и <strong class="text-rose-400">истребителя МиГ-29</strong>! Прокачивай детали в гараже и не загни 16 клапанов!
+            </p>
+
+            <!-- 1. ВЫБОР РЕЖИМА ИГРЫ -->
+            <div class="bg-slate-950/90 border border-white/10 rounded-2xl p-3 mb-3 text-left">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300 mb-2">1. Режим заезда:</div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <button type="button" data-mode="DRAG" class="mode-choice-btn game-btn p-2.5 rounded-xl border-2 border-orange-500 bg-orange-500/20 text-left cursor-pointer">
+                        <div class="font-display font-black text-xs sm:text-sm text-white">🏁 Классический Дрэг</div>
+                        <div class="text-[10px] text-slate-300 mt-0.5 leading-snug">Прогрев шин, светофор, старт с места.</div>
+                    </button>
+                    <button type="button" data-mode="ROLL" class="mode-choice-btn game-btn p-2.5 rounded-xl border border-white/15 bg-slate-900 text-left cursor-pointer">
+                        <div class="font-display font-black text-xs sm:text-sm text-sky-300">⚡ Догонялки (Roll Race 60+)</div>
+                        <div class="text-[10px] text-slate-300 mt-0.5 leading-snug">Старт с хода 60 км/ч, соперник с форой на 1000м.</div>
+                    </button>
+                    <button type="button" data-mode="TRAFFIC" class="mode-choice-btn game-btn p-2.5 rounded-xl border border-white/15 bg-slate-900 text-left cursor-pointer">
+                        <div class="font-display font-black text-xs sm:text-sm text-purple-300">🌃 Ночной поток (Шашки)</div>
+                        <div class="text-[10px] text-slate-300 mt-0.5 leading-snug">3 полосы, обгон трафика на 1200м (приз x1.8).</div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. ВЫБОР ДИСТАНЦИИ -->
+            <div id="classicDistanceBox" class="bg-slate-950/90 border border-white/10 rounded-2xl p-3 mb-3 text-left">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">2. Дистанция (Классический Дрэг):</div>
+                <div class="grid grid-cols-3 gap-2">
+                    <button type="button" data-dist="402" class="dist-choice-btn game-btn py-2 px-2 rounded-xl border-2 border-orange-500 bg-orange-500/20 text-white font-display font-black text-xs sm:text-sm cursor-pointer text-center">
+                        402 М<br><span class="text-[10px] font-sans font-semibold text-orange-300">Квотер (x1.0 ₽)</span>
+                    </button>
+                    <button type="button" data-dist="804" class="dist-choice-btn game-btn py-2 px-2 rounded-xl border border-white/15 bg-slate-900 text-slate-300 font-display font-black text-xs sm:text-sm cursor-pointer text-center">
+                        804 М<br><span class="text-[10px] font-sans font-semibold text-emerald-400">Полмили (x1.6 ₽)</span>
+                    </button>
+                    <button type="button" data-dist="1000" class="dist-choice-btn game-btn py-2 px-2 rounded-xl border border-white/15 bg-slate-900 text-slate-300 font-display font-black text-xs sm:text-sm cursor-pointer text-center">
+                        1000 М<br><span class="text-[10px] font-sans font-semibold text-amber-300">Километр (x2.1 ₽)</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 3. ВЫБОР СОПЕРНИКА -->
+            <div class="bg-slate-950/90 border border-white/10 rounded-2xl p-3 mb-3 text-left">
+                <div class="flex items-center justify-between mb-1.5">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">3. Соперник на заезд:</span>
+                    <span id="menuRivalRewardBadge" class="text-[11px] font-display font-bold text-emerald-400">Приз: 4 200 ₽</span>
+                </div>
+                <select id="menuRivalSelect" class="w-full bg-slate-900 border border-amber-500/40 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-bold text-amber-300 focus:outline-none"></select>
+            </div>
+
+            <!-- Двойная ставка x2 -->
+            <div class="bg-slate-950/90 border border-amber-500/30 rounded-2xl p-2.5 mb-4 flex items-center justify-between gap-2">
+                <div class="text-left">
+                    <div class="text-xs font-black uppercase text-amber-300">💰 Двойная ставка (x2 Риск)</div>
+                    <div class="text-[10px] text-slate-400">Победа = x2 призовых • Проигрыш / авария = штраф 2 500 ₽</div>
+                </div>
+                <button id="toggleDoubleStakeBtn" type="button" class="game-btn px-3 py-1.5 rounded-xl bg-slate-800 border border-white/15 font-display font-black text-xs text-slate-300 cursor-pointer shrink-0">
+                    ВЫКЛ
+                </button>
+            </div>
+
+            <!-- Главные кнопки действия -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-3">
+                <button id="startGarageBtn" type="button" class="game-btn py-3.5 px-3 rounded-2xl font-display font-black text-xs sm:text-sm uppercase tracking-wider text-white bg-slate-800 hover:bg-slate-700 border border-white/15 transition cursor-pointer">
+                    🔧 ТЮНИНГ / ГАРАЖ
+                </button>
+                <button id="startVisualBtn" type="button" class="game-btn py-3.5 px-3 rounded-2xl font-display font-black text-xs sm:text-sm uppercase tracking-wider text-sky-200 bg-slate-800 hover:bg-slate-700 border border-sky-500/30 transition cursor-pointer">
+                    🎨 СТАЙЛИНГ ВАЗ-2110
+                </button>
+                <button id="startBtn" type="button" class="game-btn py-3.5 px-4 rounded-2xl font-display font-black text-sm sm:text-base uppercase tracking-wider text-slate-950 bg-gradient-to-r from-orange-400 via-amber-400 to-orange-500 hover:brightness-110 shadow-lg shadow-orange-500/35 transition cursor-pointer">
+                    🏁 НА ТРАССУ!
+                </button>
+            </div>
+
+            <!-- Кнопка сброса прогресса -->
+            <div class="pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+                <span class="text-[10px] text-slate-500">Прогресс сохраняется автоматически</span>
+                <button id="menuResetProgressBtn" type="button" class="game-btn px-3 py-1.5 rounded-xl bg-rose-950/75 hover:bg-rose-900 border border-rose-500/35 text-[11px] font-bold text-rose-300 transition cursor-pointer">
+                    🔄 Сбросить прогресс (Новая игра)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ЭКРАН ГАРАЖА (#garageModal) -->
+    <div id="garageModal" class="flow-screen hidden flex flex-col items-center px-2.5 sm:px-4 bg-[#090b10]">
+        <div class="max-w-3xl w-full bg-slate-900 border border-amber-500/40 rounded-3xl p-4 sm:p-6 shadow-2xl">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10">
+                <div>
+                    <h2 id="garageHeaderTitle" class="font-display text-lg sm:text-2xl font-black uppercase text-white">🔧 ГАРАЖ ТЮНИНГА</h2>
+                    <p class="text-xs text-slate-400">Покупай детали и свободно переключай [СТОК] / [S1..S5] без скачков экрана</p>
+                </div>
+                <div class="bg-slate-950 border border-emerald-500/40 rounded-2xl px-3.5 py-1.5 text-right">
+                    <div class="text-[9px] uppercase text-slate-400 font-bold">Касса</div>
+                    <div id="garageMoneyText" class="font-display text-lg sm:text-xl font-black text-emerald-400">5 000 ₽</div>
+                </div>
+            </div>
+
+            <!-- Характеристики авто -->
+            <div class="grid grid-cols-4 gap-1.5 bg-slate-950/85 rounded-2xl p-2.5 my-3 border border-white/10 text-center">
+                <div>
+                    <div class="text-[9px] text-slate-400 uppercase font-bold">Мощность</div>
+                    <div id="statPowerText" class="font-display text-sm sm:text-lg font-black text-orange-400">98 л.с.</div>
+                </div>
+                <div class="border-x border-white/10">
+                    <div class="text-[9px] text-slate-400 uppercase font-bold">Макс. скор.</div>
+                    <div id="statTopSpeedText" class="font-display text-sm sm:text-lg font-black text-sky-400">~185 км/ч</div>
+                </div>
+                <div class="border-r border-white/10">
+                    <div class="text-[9px] text-slate-400 uppercase font-bold">Отсечка</div>
+                    <div id="statRedlineText" class="font-display text-sm sm:text-lg font-black text-rose-400">7100</div>
+                </div>
+                <div>
+                    <div class="text-[9px] text-slate-400 uppercase font-bold">КПП / Вес</div>
+                    <div id="statGearWeightText" class="font-display text-sm sm:text-lg font-black text-emerald-400">5-ст / 1050</div>
+                </div>
+            </div>
+
+            <!-- 6 КАТЕГОРИЙ ТЮНИНГА -->
+            <div id="upgradesList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 mb-4"></div>
+
+            <!-- Нижняя панель гаража -->
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 pt-3 border-t border-white/10">
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="garageToVisualBtn" type="button" class="game-btn px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-sky-500/30 text-xs font-bold text-sky-300 cursor-pointer">
+                        🎨 Стайлинг
+                    </button>
+                    <button id="garageResetBtn" type="button" class="game-btn px-3 py-2 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-500/35 text-xs font-bold text-rose-300 cursor-pointer">
+                        🔄 Сбросить прогресс
+                    </button>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button id="garageBackMenuBtn" type="button" class="game-btn px-4 py-3 rounded-2xl font-display font-bold text-xs sm:text-sm uppercase text-slate-200 bg-slate-800 hover:bg-slate-700 border border-white/15 cursor-pointer">
+                        В МЕНЮ
+                    </button>
+                    <button id="closeGarageAndRaceBtn" type="button" class="game-btn flex-1 sm:flex-initial px-5 py-3 rounded-2xl font-display font-black text-sm sm:text-base uppercase tracking-wider text-slate-950 bg-gradient-to-r from-emerald-400 to-teal-400 hover:brightness-110 shadow-lg transition cursor-pointer">
+                        🏁 НА СТАРТ!
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ЭКРАН СТАЙЛИНГА (#visualModal) -->
+    <div id="visualModal" class="flow-screen hidden flex flex-col items-center px-2.5 sm:px-4 bg-[#090b10]">
+        <div class="max-w-2xl w-full bg-slate-900 border border-sky-500/40 rounded-3xl p-4 sm:p-6 shadow-2xl">
+            <div class="flex items-center justify-between pb-3 border-b border-white/10 mb-4">
+                <div>
+                    <h2 class="font-display text-lg sm:text-2xl font-black uppercase text-white">🎨 СТАЙЛИНГ ВАЗ-2110</h2>
+                    <p class="text-xs text-slate-400">Внешний вид твоего «чирика» — бесплатно в любое время</p>
+                </div>
+                <button id="visualBackMenuBtn" type="button" class="game-btn px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/15 font-display font-bold text-xs uppercase text-slate-200 cursor-pointer">
+                    В МЕНЮ
+                </button>
+            </div>
+
+            <div class="bg-slate-950/90 border border-white/10 rounded-2xl p-4 mb-4 flex flex-col gap-4">
+                <div>
+                    <div class="text-xs font-black uppercase tracking-wider text-amber-300 mb-2">
+                        Цвет кузова: <span id="selectedColorName" class="text-white">Мурена</span>
+                    </div>
+                    <div id="paintSwatches" class="flex flex-wrap gap-2.5"></div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-white/10">
+                    <button id="toggleTintBtn" type="button" class="game-btn p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/15 text-left cursor-pointer">
+                        <div class="text-[10px] uppercase text-slate-400 font-bold">Тонировка стёкол</div>
+                        <div id="tintValueText" class="font-display font-black text-sm text-white mt-0.5">Бункер 5%</div>
+                    </button>
+
+                    <button id="cycleRimBtn" type="button" class="game-btn p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/15 text-left cursor-pointer">
+                        <div class="text-[10px] uppercase text-slate-400 font-bold">Колёсные диски</div>
+                        <div id="rimValueText" class="font-display font-black text-sm text-sky-300 mt-0.5">Штампы</div>
+                    </button>
+
+                    <button id="cycleVinylBtn" type="button" class="game-btn p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/15 text-left cursor-pointer">
+                        <div class="text-[10px] uppercase text-slate-400 font-bold">Винил / Наклейка на борт</div>
+                        <div id="vinylValueText" class="font-display font-black text-sm text-orange-300 mt-0.5">120 16V</div>
+                    </button>
+
+                    <button id="toggleSpoilerBtn" type="button" class="game-btn p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/15 text-left cursor-pointer">
+                        <div class="text-[10px] uppercase text-slate-400 font-bold">Спойлер</div>
+                        <div id="spoilerValueText" class="font-display font-black text-sm text-emerald-300 mt-0.5">ВЫКЛ</div>
+                    </button>
+
+                    <button id="cycleStanceBtn" type="button" class="game-btn p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/15 text-left cursor-pointer">
+                        <div class="text-[10px] uppercase text-slate-400 font-bold">Подвеска / Занижение</div>
+                        <div id="stanceValueText" class="font-display font-black text-sm text-amber-300 mt-0.5">Сток клиренс</div>
+                    </button>
+
+                    <button id="cycleSubwooferBtn" type="button" class="game-btn p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/15 text-left cursor-pointer">
+                        <div class="text-[10px] uppercase text-slate-400 font-bold">Автозвук / Сабвуфер</div>
+                        <div id="subwooferValueText" class="font-display font-black text-sm text-rose-400 mt-0.5">Без саба</div>
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex gap-2.5">
+                <button id="visualToGarageBtn" type="button" class="game-btn flex-1 py-3 rounded-2xl font-display font-black text-xs sm:text-sm uppercase text-white bg-slate-800 hover:bg-slate-700 border border-white/15 cursor-pointer">
+                    🔧 В ГАРАЖ ТЮНИНГА
+                </button>
+                <button id="visualToRaceBtn" type="button" class="game-btn flex-1 py-3 rounded-2xl font-display font-black text-xs sm:text-sm uppercase text-slate-950 bg-gradient-to-r from-emerald-400 to-teal-400 hover:brightness-110 cursor-pointer">
+                    🏁 НА ТРАССУ!
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ЭКРАН РЕЗУЛЬТАТА ЗАЕЗДА (#resultOverlay) С АНИМИРОВАННЫМ ФОНОМ -->
+    <div id="resultOverlay" class="flow-screen hidden relative overflow-hidden flex flex-col items-center justify-center px-4 bg-[#090b10]">
+        <canvas id="resultBgCanvas" class="fixed inset-0 w-full h-full pointer-events-none z-0 opacity-95"></canvas>
+
+        <div class="relative z-10 max-w-md w-full bg-slate-900/82 backdrop-blur-md border border-white/20 rounded-3xl p-6 sm:p-7 text-center shadow-2xl">
+            <div id="resultIcon" class="text-5xl mb-3">🏆</div>
+            <h2 id="resultTitle" class="font-display text-2xl sm:text-3xl font-black uppercase text-emerald-400 tracking-wide mb-1">
+                ПОБЕДА!
+            </h2>
+            <p id="resultSubtitle" class="text-slate-300 text-sm mb-5 leading-relaxed">
+                Чирик уверенно объехал соперника!
+            </p>
+
+            <div class="grid grid-cols-3 gap-2 bg-slate-950/85 p-3.5 rounded-2xl border border-white/10 mb-5">
+                <div class="flex flex-col">
+                    <span id="resDistLabel" class="text-[10px] text-slate-400 uppercase font-bold">Время</span>
+                    <span id="resTimeText" class="font-display text-lg sm:text-xl font-black text-white">15.42 с</span>
+                </div>
+                <div class="flex flex-col border-x border-white/10">
+                    <span class="text-[10px] text-slate-400 uppercase font-bold">Скорость</span>
+                    <span id="resSpeedText" class="font-display text-lg sm:text-xl font-black text-sky-400">148 км/ч</span>
+                </div>
+                <div class="flex flex-col">
+                    <span class="text-[10px] text-slate-400 uppercase font-bold">Итог кассы</span>
+                    <span id="resRewardText" class="font-display text-lg sm:text-xl font-black text-emerald-400">+6 000 ₽</span>
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-2.5">
+                <button id="resMenuBtn" type="button" class="game-btn py-3.5 px-4 rounded-2xl font-display font-bold text-xs sm:text-sm uppercase text-slate-200 bg-slate-800 hover:bg-slate-700 border border-white/15 transition cursor-pointer">
+                    МЕНЮ
+                </button>
+                <button id="resGarageBtn" type="button" class="game-btn flex-1 py-3.5 rounded-2xl font-display font-black text-sm sm:text-base uppercase tracking-wider text-slate-950 bg-gradient-to-r from-amber-400 to-orange-500 hover:brightness-110 transition cursor-pointer">
+                    🔧 В ГАРАЖ
+                </button>
+                <button id="resNextRaceBtn" type="button" class="game-btn flex-1 py-3.5 rounded-2xl font-display font-black text-sm sm:text-base uppercase tracking-wider text-white bg-gradient-to-r from-emerald-500 to-teal-600 hover:brightness-110 transition cursor-pointer">
+                    ДАЛЬШЕ 🏁
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- КАСТОМНОЕ МОДАЛЬНОЕ ОКНО ПОДТВЕРЖДЕНИЯ СБРОСА -->
+    <div id="resetConfirmModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md">
+        <div class="max-w-sm w-full bg-slate-900 border border-rose-500/50 rounded-3xl p-6 text-center shadow-2xl">
+            <div class="text-4xl mb-2">⚠️</div>
+            <h3 class="font-display text-xl font-black uppercase text-white mb-2">Сбросить весь прогресс?</h3>
+            <p class="text-xs sm:text-sm text-slate-300 mb-5 leading-relaxed">
+                Баланс вернётся к <strong class="text-emerald-400">5 000 ₽</strong>, все купленные детали, стайлинг и побеждённые боссы сбросятся до стока.
+            </p>
+            <div class="flex gap-2.5">
+                <button id="cancelResetBtn" type="button" class="game-btn flex-1 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-display font-bold text-sm uppercase cursor-pointer">
+                    Отмена
+                </button>
+                <button id="confirmResetBtn" type="button" class="game-btn flex-1 py-3 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-display font-black text-sm uppercase cursor-pointer">
+                    Сбросить
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. ЗАЩИТА ОТ ВЫДЕЛЕНИЯ ТЕКСТА И КОНТЕКСТНОГО МЕНЮ В TELEGRAM
+         * ============================================================================
+         */
+        document.addEventListener('contextmenu', (e) => e.preventDefault(), { passive: false });
+        document.addEventListener('selectstart', (e) => e.preventDefault(), { passive: false });
+
+        /**
+         * ============================================================================
+         * 2. TELEGRAM MINI APP BRIDGE (SDK, HAPTIC FEEDBACK, SAFE AREA)
+         * ============================================================================
+         */
+        class TelegramBridge {
+            constructor() {
+                this.tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
+                this.pilotName = 'Пилот #120';
+                this.init();
+            }
+
+            init() {
+                if (!this.tg) return;
+                try {
+                    this.tg.ready();
+                    this.tg.expand();
+                    if (typeof this.tg.setHeaderColor === 'function') this.tg.setHeaderColor('#090b10');
+                    if (typeof this.tg.setBackgroundColor === 'function') this.tg.setBackgroundColor('#090b10');
+                    if (typeof this.tg.enableClosingConfirmation === 'function') this.tg.enableClosingConfirmation();
+                } catch (e) {}
+
+                try {
+                    const user = this.tg.initDataUnsafe && this.tg.initDataUnsafe.user;
+                    if (user && user.first_name) {
+                        this.pilotName = user.first_name.trim().slice(0, 18);
+                    }
+                } catch (e) {}
+
+                this.syncSafeArea();
+                try {
+                    this.tg.onEvent('viewportChanged', () => {
+                        this.syncSafeArea();
+                        resizeCanvas();
+                    });
+                    this.tg.onEvent('safeAreaChanged', () => this.syncSafeArea());
+                    this.tg.onEvent('contentSafeAreaChanged', () => this.syncSafeArea());
+                } catch (e) {}
+            }
+
+            syncSafeArea() {
+                if (!this.tg) return;
+                try {
+                    const topInset =
+                        (this.tg.contentSafeAreaInset && this.tg.contentSafeAreaInset.top) ||
+                        (this.tg.safeAreaInset && this.tg.safeAreaInset.top) ||
+                        0;
+                    const bottomInset =
+                        (this.tg.contentSafeAreaInset && this.tg.contentSafeAreaInset.bottom) ||
+                        (this.tg.safeAreaInset && this.tg.safeAreaInset.bottom) ||
+                        0;
+
+                    if (topInset > 0) document.documentElement.style.setProperty('--tg-safe-top', `${topInset}px`);
+                    if (bottomInset > 0) document.documentElement.style.setProperty('--tg-safe-bottom', `${bottomInset}px`);
+                } catch (e) {}
+            }
+
+            setSwipeLock(locked) {
+                if (!this.tg) return;
+                try {
+                    if (locked && typeof this.tg.disableVerticalSwipes === 'function') {
+                        this.tg.disableVerticalSwipes();
+                    } else if (!locked && typeof this.tg.enableVerticalSwipes === 'function') {
+                        this.tg.enableVerticalSwipes();
+                    }
+                } catch (e) {}
+            }
+
+            hapticImpact(style = 'medium') {
+                try {
+                    if (this.tg && this.tg.HapticFeedback) this.tg.HapticFeedback.impactOccurred(style);
+                } catch (e) {}
+            }
+
+            hapticNotification(type = 'success') {
+                try {
+                    if (this.tg && this.tg.HapticFeedback) this.tg.HapticFeedback.notificationOccurred(type);
+                } catch (e) {}
+            }
+
+            hapticSelection() {
+                try {
+                    if (this.tg && this.tg.HapticFeedback) this.tg.HapticFeedback.selectionChanged();
+                } catch (e) {}
+            }
+
+            hapticValveExplosion() {
+                this.hapticNotification('error');
+                this.hapticImpact('heavy');
+                setTimeout(() => this.hapticImpact('heavy'), 110);
+                setTimeout(() => this.hapticImpact('heavy'), 230);
+            }
+        }
+
+        const tgBridge = new TelegramBridge();
+
+        /**
+         * ============================================================================
+         * 3. ЗВУКОВОЙ ДВИЖОК (Web Audio API): 16V БАС, СВИСТ РЕЗИНЫ, ХРУСТ КПП
+         * ============================================================================
+         */
+        class DragSoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.enabled = true;
+                this.initialized = false;
+                this.engOsc1 = null;
+                this.engOsc2 = null;
+                this.engFilter = null;
+                this.engGain = null;
+                this.turboOsc = null;
+                this.turboFilter = null;
+                this.turboGain = null;
+                this.tireOsc1 = null;
+                this.tireOsc2 = null;
+                this.tireFilter = null;
+                this.breathFilter = null;
+                this.tireGain = null;
+                this.nosGain = null;
+            }
+
+            init() {
+                if (this.initialized) {
+                    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+                    return;
+                }
+                try {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioCtx();
+                    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+
+                    this.engOsc1 = this.ctx.createOscillator();
+                    this.engOsc2 = this.ctx.createOscillator();
+                    this.engOsc1.type = 'sawtooth';
+                    this.engOsc2.type = 'triangle';
+
+                    this.engFilter = this.ctx.createBiquadFilter();
+                    this.engFilter.type = 'lowpass';
+                    this.engFilter.frequency.value = 260;
+                    this.engFilter.Q.value = 2.6;
+
+                    this.engGain = this.ctx.createGain();
+                    this.engGain.gain.value = 0;
+
+                    this.engOsc1.connect(this.engFilter);
+                    this.engOsc2.connect(this.engFilter);
+                    this.engFilter.connect(this.engGain);
+                    this.engGain.connect(this.ctx.destination);
+
+                    this.engOsc1.start();
+                    this.engOsc2.start();
+
+                    this.turboOsc = this.ctx.createOscillator();
+                    this.turboOsc.type = 'sine';
+                    this.turboFilter = this.ctx.createBiquadFilter();
+                    this.turboFilter.type = 'lowpass';
+                    this.turboFilter.frequency.value = 1750;
+                    this.turboGain = this.ctx.createGain();
+                    this.turboGain.gain.value = 0;
+                    this.turboOsc.connect(this.turboFilter);
+                    this.turboFilter.connect(this.turboGain);
+                    this.turboGain.connect(this.ctx.destination);
+                    this.turboOsc.start();
+
+                    const bufSize = this.ctx.sampleRate * 2;
+                    const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+                    const data = buf.getChannelData(0);
+                    for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+
+                    // Чистый протяжный художественный свист (~2080-2450 Гц с вибрато и воздушным призвуком)
+                    this.tireOsc1 = this.ctx.createOscillator();
+                    this.tireOsc2 = this.ctx.createOscillator();
+                    this.tireOsc1.type = 'sine';
+                    this.tireOsc2.type = 'sine';
+                    this.tireOsc1.frequency.value = 2150;
+                    this.tireOsc2.frequency.value = 4300;
+
+                    const tireSubGain = this.ctx.createGain();
+                    tireSubGain.gain.value = 0.08;
+                    this.tireOsc2.connect(tireSubGain);
+
+                    const whistleBreath = this.ctx.createBufferSource();
+                    whistleBreath.buffer = buf;
+                    whistleBreath.loop = true;
+                    const breathFilter = this.ctx.createBiquadFilter();
+                    breathFilter.type = 'bandpass';
+                    breathFilter.frequency.value = 2200;
+                    breathFilter.Q.value = 8.0;
+                    const breathGain = this.ctx.createGain();
+                    breathGain.gain.value = 0.04;
+                    whistleBreath.connect(breathFilter);
+                    breathFilter.connect(breathGain);
+                    this.breathFilter = breathFilter;
+
+                    const tireFilter = this.ctx.createBiquadFilter();
+                    tireFilter.type = 'bandpass';
+                    tireFilter.frequency.value = 2200;
+                    tireFilter.Q.value = 6.0;
+                    this.tireFilter = tireFilter;
+
+                    this.tireGain = this.ctx.createGain();
+                    this.tireGain.gain.value = 0;
+
+                    this.tireOsc1.connect(tireFilter);
+                    tireSubGain.connect(tireFilter);
+                    breathGain.connect(tireFilter);
+                    tireFilter.connect(this.tireGain);
+                    this.tireGain.connect(this.ctx.destination);
+
+                    this.tireOsc1.start();
+                    this.tireOsc2.start();
+                    whistleBreath.start();
+
+                    const nosSource = this.ctx.createBufferSource();
+                    nosSource.buffer = buf;
+                    nosSource.loop = true;
+                    const nosFilter = this.ctx.createBiquadFilter();
+                    nosFilter.type = 'bandpass';
+                    nosFilter.frequency.value = 2500;
+                    this.nosGain = this.ctx.createGain();
+                    this.nosGain.gain.value = 0;
+                    nosSource.connect(nosFilter);
+                    nosFilter.connect(this.nosGain);
+                    this.nosGain.connect(this.ctx.destination);
+                    nosSource.start();
+
+                    this.initialized = true;
+                } catch (e) {}
+            }
+
+            setEnabled(flag) {
+                this.enabled = flag;
+                if (!this.initialized || !this.ctx) return;
+                if (!this.enabled) this.stopAll();
+            }
+
+            stopAll() {
+                if (!this.initialized || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                try {
+                    this.engGain.gain.cancelScheduledValues(now);
+                    this.turboGain.gain.cancelScheduledValues(now);
+                    this.tireGain.gain.cancelScheduledValues(now);
+                    this.nosGain.gain.cancelScheduledValues(now);
+
+                    this.engGain.gain.setValueAtTime(0, now);
+                    this.turboGain.gain.setValueAtTime(0, now);
+                    this.tireGain.gain.setValueAtTime(0, now);
+                    this.nosGain.gain.setValueAtTime(0, now);
+                } catch (e) {}
+            }
+
+            update(rpm, isGas, boostBar, wheelSpinAmount, isNosFiring, engineAlive, isRaceActive) {
+                if (!this.initialized || !this.enabled || !this.ctx) return;
+                if (!isRaceActive || !engineAlive || rpm <= 0) {
+                    this.stopAll();
+                    return;
+                }
+
+                const now = this.ctx.currentTime;
+                const freq = 28 + (rpm / 9200) * 195;
+                this.engOsc1.frequency.setTargetAtTime(freq, now, 0.03);
+                this.engOsc2.frequency.setTargetAtTime(freq * 0.5, now, 0.03);
+
+                const cutoff = 210 + (rpm / 9200) * 1500 + (isGas ? 320 : 0);
+                this.engFilter.frequency.setTargetAtTime(cutoff, now, 0.04);
+                this.engGain.gain.setTargetAtTime(isGas ? 0.14 : 0.055, now, 0.04);
+
+                if (boostBar > 0.08) {
+                    this.turboOsc.frequency.setTargetAtTime(1320 + boostBar * 400, now, 0.07);
+                    this.turboGain.gain.setTargetAtTime(Math.min(0.013, boostBar * 0.005), now, 0.07);
+                } else {
+                    this.turboGain.gain.setTargetAtTime(0, now, 0.05);
+                }
+
+                if (wheelSpinAmount > 0.06) {
+                    const vibrato = Math.sin(now * 36) * 45 + Math.sin(now * 11) * 70;
+                    const baseWhistle = 2080 + wheelSpinAmount * 340 + vibrato;
+                    if (this.tireOsc1) this.tireOsc1.frequency.setTargetAtTime(baseWhistle, now, 0.03);
+                    if (this.tireOsc2) this.tireOsc2.frequency.setTargetAtTime(baseWhistle * 2.0, now, 0.03);
+                    if (this.tireFilter) this.tireFilter.frequency.setTargetAtTime(baseWhistle, now, 0.03);
+                    if (this.breathFilter) this.breathFilter.frequency.setTargetAtTime(baseWhistle, now, 0.03);
+                    this.tireGain.gain.setTargetAtTime(Math.min(0.15, wheelSpinAmount * 0.14), now, 0.03);
+                } else {
+                    this.tireGain.gain.setTargetAtTime(0, now, 0.04);
+                }
+                this.nosGain.gain.setTargetAtTime(isNosFiring ? 0.06 : 0, now, 0.03);
+            }
+
+            playTreeBeep(isGreen) {
+                if (!this.initialized || !this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(isGreen ? 880 : 440, now);
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + (isGreen ? 0.35 : 0.14));
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + (isGreen ? 0.36 : 0.15));
+            }
+
+            playShiftPop(hasTurbo = false, crunchSecondGear = false) {
+                if (!this.initialized || !this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(155, now);
+                osc.frequency.exponentialRampToValueAtTime(38, now + 0.08);
+                gain.gain.setValueAtTime(0.17, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.095);
+
+                if (crunchSecondGear) {
+                    const totalTicks = 16;
+                    for (let idx = 0; idx < totalTicks; idx++) {
+                        const t = now + idx * 0.028;
+                        const toothFreq = 260 + (idx % 3) * 145 + Math.random() * 90;
+                        const gOsc = this.ctx.createOscillator();
+                        const gFilter = this.ctx.createBiquadFilter();
+                        const gGain = this.ctx.createGain();
+
+                        gOsc.type = 'sawtooth';
+                        gOsc.frequency.setValueAtTime(toothFreq, t);
+                        gOsc.frequency.exponentialRampToValueAtTime(toothFreq * 0.45, t + 0.024);
+
+                        gFilter.type = 'bandpass';
+                        gFilter.frequency.value = 680 + (idx % 4) * 240;
+                        gFilter.Q.value = 3.2;
+
+                        const env = idx < 12 ? 0.24 : 0.24 * ((totalTicks - idx) / 4);
+                        gGain.gain.setValueAtTime(env, t);
+                        gGain.gain.exponentialRampToValueAtTime(0.001, t + 0.026);
+
+                        gOsc.connect(gFilter);
+                        gFilter.connect(gGain);
+                        gGain.connect(this.ctx.destination);
+
+                        gOsc.start(t);
+                        gOsc.stop(t + 0.028);
+                    }
+                }
+
+                if (hasTurbo) {
+                    const bOsc = this.ctx.createOscillator();
+                    const bGain = this.ctx.createGain();
+                    bOsc.type = 'sine';
+                    bOsc.frequency.setValueAtTime(1500, now);
+                    bOsc.frequency.exponentialRampToValueAtTime(750, now + 0.13);
+                    bGain.gain.setValueAtTime(0.014, now);
+                    bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+                    bOsc.connect(bGain);
+                    bGain.connect(this.ctx.destination);
+                    bOsc.start(now);
+                    bOsc.stop(now + 0.15);
+                }
+            }
+
+            playGearPopOut() {
+                if (!this.initialized || !this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const clunk = this.ctx.createOscillator();
+                const clunkGain = this.ctx.createGain();
+                clunk.type = 'triangle';
+                clunk.frequency.setValueAtTime(190, now);
+                clunk.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+                clunkGain.gain.setValueAtTime(0.28, now);
+                clunkGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+                clunk.connect(clunkGain);
+                clunkGain.connect(this.ctx.destination);
+                clunk.start(now);
+                clunk.stop(now + 0.16);
+
+                for (let i = 0; i < 6; i++) {
+                    const t = now + i * 0.025;
+                    const osc = this.ctx.createOscillator();
+                    const g = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(340 + i * 65, t);
+                    g.gain.setValueAtTime(0.16, t);
+                    g.gain.exponentialRampToValueAtTime(0.001, t + 0.024);
+                    osc.connect(g);
+                    g.connect(this.ctx.destination);
+                    osc.start(t);
+                    osc.stop(t + 0.026);
+                }
+            }
+
+            playValveBendExplosion() {
+                if (!this.initialized || !this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const boomOsc = this.ctx.createOscillator();
+                const boomGain = this.ctx.createGain();
+                boomOsc.type = 'sawtooth';
+                boomOsc.frequency.setValueAtTime(150, now);
+                boomOsc.frequency.exponentialRampToValueAtTime(22, now + 0.55);
+                boomGain.gain.setValueAtTime(0.32, now);
+                boomGain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+                boomOsc.connect(boomGain);
+                boomGain.connect(this.ctx.destination);
+                boomOsc.start(now);
+                boomOsc.stop(now + 0.6);
+
+                const clinkFreqs = [1750, 2220, 2810, 1540, 2490];
+                clinkFreqs.forEach((f, idx) => {
+                    const t = now + idx * 0.08;
+                    const osc = this.ctx.createOscillator();
+                    const g = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(f, t);
+                    osc.frequency.exponentialRampToValueAtTime(f * 0.65, t + 0.24);
+                    g.gain.setValueAtTime(0.12, t);
+                    g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+                    osc.connect(g);
+                    g.connect(this.ctx.destination);
+                    osc.start(t);
+                    osc.stop(t + 0.26);
+                });
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 4. 11 СОПЕРНИКОВ (ОТ ВАЗ-2107 СТОК ДО MERCEDES-BENZ T80 И МИГ-29)
+         * ============================================================================
+         */
+        const RIVALS = [
+            { id: 0, name: '1. ВАЗ-2107 Сток (~156 км/ч)', shortName: 'ВАЗ-2107 Сток', maxSpeedMs: 43.3, accelBase: 5.5, reactionTime: 0.24, reward: 4200, type: 'vaz2107_stock', color: '#f8fafc', darkColor: '#94a3b8', lightColor: '#ffffff' },
+            { id: 1, name: '2. Daewoo Nexia (~178 км/ч)', shortName: 'Daewoo Nexia', maxSpeedMs: 49.4, accelBase: 6.9, reactionTime: 0.20, reward: 6200, type: 'daewoo_nexia', color: '#94a3b8', darkColor: '#475569', lightColor: '#cbd5e1' },
+            { id: 2, name: '3. Lada Priora (~192 км/ч)', shortName: 'Lada Priora', maxSpeedMs: 53.3, accelBase: 8.4, reactionTime: 0.16, reward: 8800, type: 'lada_priora', color: '#1e293b', darkColor: '#020617', lightColor: '#475569' },
+            { id: 3, name: '4. VW Polo GT (~212 км/ч)', shortName: 'VW Polo GT', maxSpeedMs: 58.9, accelBase: 10.2, reactionTime: 0.13, reward: 11500, type: 'vw_polo', color: '#e2e8f0', darkColor: '#64748b', lightColor: '#ffffff' },
+            { id: 4, name: '5. Toyota Camry 3.5 (~238 км/ч)', shortName: 'Toyota Camry 3.5', maxSpeedMs: 66.1, accelBase: 12.6, reactionTime: 0.11, reward: 15000, type: 'toyota_camry', color: '#0f172a', darkColor: '#020617', lightColor: '#334155' },
+            { id: 5, name: '6. Toyota Mark II Tourer V (~262 км/ч)', shortName: 'Mark II Tourer V', maxSpeedMs: 72.8, accelBase: 14.8, reactionTime: 0.09, reward: 19500, type: 'mark2_tourerv', color: '#f8fafc', darkColor: '#94a3b8', lightColor: '#ffffff' },
+            { id: 6, name: '7. Subaru WRX STI (~286 км/ч)', shortName: 'Subaru WRX STI', maxSpeedMs: 79.4, accelBase: 17.2, reactionTime: 0.07, reward: 25000, type: 'subaru_sti', color: '#1d4ed8', darkColor: '#1e3a8a', lightColor: '#60a5fa' },
+            { id: 7, name: '8. Lamborghini Huracán (~316 км/ч)', shortName: 'Lamborghini Huracán', maxSpeedMs: 87.8, accelBase: 20.6, reactionTime: 0.05, reward: 32000, type: 'lambo_huracan', color: '#eab308', darkColor: '#854d0e', lightColor: '#fef08a' },
+            { id: 8, name: '9. Bugatti Chiron (~336 км/ч)', shortName: 'Bugatti Chiron', maxSpeedMs: 93.3, accelBase: 23.2, reactionTime: 0.04, reward: 42000, type: 'bugatti_chiron', color: '#0284c7', darkColor: '#0c4a6e', lightColor: '#38bdf8' },
+            { id: 9, name: '10. Mercedes-Benz T80 1939 (~347 км/ч)', shortName: 'Mercedes-Benz T80', maxSpeedMs: 96.4, accelBase: 24.3, reactionTime: 0.03, reward: 58000, type: 'mercedes_t80', color: '#e2e8f0', darkColor: '#64748b', lightColor: '#ffffff' },
+            { id: 10, name: '11. Истребитель МиГ-29 (Взлёт ~385 км/ч)', shortName: 'Истребитель МиГ-29', maxSpeedMs: 107.0, accelBase: 7.6, reactionTime: 0.10, reward: 150000, type: 'fighter_jet', color: '#64748b', darkColor: '#334155', lightColor: '#cbd5e1' }
+        ];
+
+        const UPGRADES = [
+            { id: 'engine', name: 'Двигатель / Строкер 1.8 16V', desc: 'Злые валы, ресивер, ковка и строкер 1.8: отсечка 7100 → 9600 RPM', cost: 4500, maxStage: 5 },
+            { id: 'turbo', name: 'Наддув / GTX35 + Двойной NOS', desc: 'Биг-турбо Garrett GTX35 + 2 баллона закиси (NOS) для обгона истребителя (~395 км/ч)', cost: 6200, maxStage: 5 },
+            { id: 'gearbox', name: 'КПП / Секвенталка 6-ст', desc: 'Кулачковый ряд + длинная главная пара (раскрывает скорость до ~396 км/ч)', cost: 5400, maxStage: 5 },
+            { id: 'cooling', name: 'Охлаждение + Водометанол', desc: 'Радиатор AJS + впрыск водометанола — держит температуру даже на форсаже', cost: 4000, maxStage: 5 },
+            { id: 'slicks', name: 'Слики Mickey Thompson', desc: 'Широкие дрэговые слики + лаунч-подвеска — максимальный зацеп с места', cost: 4900, maxStage: 5 },
+            { id: 'weight', name: 'Карбон и трубчатый каркас', desc: 'Карбоновый кузов, поликарбонат и облегчение (-225 кг веса)', cost: 4300, maxStage: 5 }
+        ];
+
+        const DIST_MULTIPLIERS = { 402: 1.0, 804: 1.6, 1000: 2.1 };
+
+        const PAINT_COLORS = [
+            { id: 'murena', name: 'Мурена (Сине-зелёный)', hex: '#0d7490', dark: '#084c61', light: '#22d3ee' },
+            { id: 'snow_queen', name: 'Снежная Королева', hex: '#cbd5e1', dark: '#64748b', light: '#f8fafc' },
+            { id: 'robin_hood', name: 'Робин Гуд (Тёмно-зелёный)', hex: '#166534', dark: '#052e16', light: '#4ade80' },
+            { id: 'paprika', name: 'Паприка (Красный)', hex: '#dc2626', dark: '#7f1d1d', light: '#f87171' },
+            { id: 'cosmos', name: 'Космос (Чёрный металлик)', hex: '#1e293b', dark: '#020617', light: '#64748b' },
+            { id: 'gold_inca', name: 'Золото Инков', hex: '#d97706', dark: '#78350f', light: '#fbbf24' }
+        ];
+
+        const RIM_STYLES = ['Штампы (Сток)', 'Слики Hoosier', 'Ковка Vossen / BBS'];
+        const VINYL_STYLES = ['Без наклеек', '120 16V', 'TURBO', 'СТРИТРЕЙСИНГ'];
+        const STANCE_STYLES = ['Сток клиренс', 'Занижение -50 мм', 'БПАН -90 мм'];
+        const SUBWOOFER_STYLES = ['Без саба', 'Урал 12" в багажнике', 'Два Pride 15" (Флекс)'];
+
+        /**
+         * ============================================================================
+         * 5. СОХРАНЕНИЕ ПРОГРЕССА (localStorage) И ХАРАКТЕРИСТИКИ ВАЗ-2110
+         * ============================================================================
+         */
+        function getUserStorageKey() {
+            let uid = 'guest';
+            try {
+                const tgUser = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe && window.Telegram.WebApp.initDataUnsafe.user;
+                if (tgUser && tgUser.id) {
+                    uid = String(tgUser.id);
+                } else {
+                    const hashParams = new URLSearchParams(window.location.hash.slice(1));
+                    const tgWebAppData = hashParams.get('tgWebAppData');
+                    if (tgWebAppData) {
+                        const dataParams = new URLSearchParams(tgWebAppData);
+                        const userJson = dataParams.get('user');
+                        if (userJson) {
+                            const parsedUser = JSON.parse(userJson);
+                            if (parsedUser && parsedUser.id) uid = String(parsedUser.id);
+                        }
+                    }
+                }
+            } catch (e) {}
+            return `chirik_120_drag_pro_v8_${uid}`;
+        }
+
+        const STORAGE_KEY = getUserStorageKey();
+
+        const defaultSaveState = {
+            money: 5000,
+            currentStage: 0,
+            gameMode: 'DRAG',
+            raceDistance: 402,
+            doubleStake: false,
+            paintId: 'murena',
+            tintDark: true,
+            rimStyle: 0,
+            vinylStyle: 1,
+            spoilerOn: false,
+            stanceLevel: 0,
+            subwooferLevel: 0,
+            maxLevel: { engine: 0, turbo: 0, gearbox: 0, cooling: 0, slicks: 0, weight: 0 },
+            equippedLevel: { engine: 0, turbo: 0, gearbox: 0, cooling: 0, slicks: 0, weight: 0 }
+        };
+
+        let saveState = loadSaveState();
+
+        function loadSaveState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return JSON.parse(JSON.stringify(defaultSaveState));
+                const parsed = JSON.parse(raw);
+                const merged = {
+                    ...JSON.parse(JSON.stringify(defaultSaveState)),
+                    ...parsed,
+                    maxLevel: { ...defaultSaveState.maxLevel, ...(parsed.maxLevel || {}) },
+                    equippedLevel: { ...defaultSaveState.equippedLevel, ...(parsed.equippedLevel || {}) }
+                };
+                const st = parseInt(merged.currentStage, 10);
+                merged.currentStage = Number.isFinite(st) ? Math.max(0, Math.min(RIVALS.length - 1, st)) : 0;
+                return merged;
+            } catch (e) {
+                return JSON.parse(JSON.stringify(defaultSaveState));
+            }
+        }
+
+        function persistSave() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(saveState));
+            } catch (e) {}
+        }
+
+        function resetAllProgress() {
+            saveState = JSON.parse(JSON.stringify(defaultSaveState));
+            try {
+                localStorage.removeItem(STORAGE_KEY);
+                localStorage.removeItem('chirik_120_drag_pro_v7');
+            } catch (e) {}
+            persistSave();
+            tgBridge.hapticNotification('warning');
+            openMainMenu();
+        }
+
+        function getPlayerSpecs() {
+            const eq = saveState.equippedLevel;
+
+            const baseHpTable = [98, 128, 158, 192, 228, 272];
+            const turboHpBonus = [0, 82, 175, 290, 432, 628];
+            const powerHp = (baseHpTable[eq.engine] || 98) + (turboHpBonus[eq.turbo] || 0);
+
+            const maxBoost = eq.turbo * 0.56;
+            const hasNos = eq.turbo >= 1;
+            const nosPowerMult = 1.0 + eq.turbo * 0.065;
+            const nosDrainRate = Math.max(5.2, 11.2 - eq.turbo * 1.15);
+
+            const valveBendRpm = 7100 + eq.engine * 500;
+            const maxGear = eq.gearbox >= 1 ? 6 : 5;
+            const gearRatioMult = 1.0 + eq.gearbox * 0.046;
+
+            const coolingMult = Math.max(0.18, 1.0 - eq.cooling * 0.165);
+            const grip = 1.0 + eq.slicks * 0.46;
+            const weightKg = 1050 - eq.weight * 45;
+
+            let estMaxSpeedMs = 36.2 + Math.pow(powerHp, 0.44) * 3.58;
+            if (maxGear < 6) {
+                estMaxSpeedMs = Math.min(estMaxSpeedMs, 64.5);
+            } else {
+                estMaxSpeedMs = Math.min(110.5, estMaxSpeedMs + eq.gearbox * 1.15);
+            }
+
+            return {
+                powerHp,
+                maxBoost,
+                hasNos,
+                nosPowerMult,
+                nosDrainRate,
+                valveBendRpm,
+                maxGear,
+                gearRatioMult,
+                coolingMult,
+                grip,
+                weightKg,
+                estMaxSpeedMs
+            };
+        }
+
+        function getSelectedPaint() {
+            return PAINT_COLORS.find((c) => c.id === saveState.paintId) || PAINT_COLORS[0];
+        }
+
+        /**
+         * ============================================================================
+         * 6. УПРАВЛЕНИЕ ЭКРАНАМИ И ПРИНУДИТЕЛЬНЫЙ АВТОСБРОС ГАЗА/ЗВУКА
+         * ============================================================================
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const sound = new DragSoundEngine();
+
+        const btnGas = document.getElementById('btnGas');
+        const btnShiftUp = document.getElementById('btnShiftUp');
+        const btnShiftDown = document.getElementById('btnShiftDown');
+        const btnNos = document.getElementById('btnNos');
+        const btnBurnout = document.getElementById('btnBurnout');
+        const btnLaneLeft = document.getElementById('btnLaneLeft');
+        const btnLaneRight = document.getElementById('btnLaneRight');
+        const resetConfirmModal = document.getElementById('resetConfirmModal');
+
+        const input = {
+            gas: false,
+            nos: false,
+            burnout: false,
+            steerLeft: false,
+            steerRight: false
+        };
+
+        function stopAllRaceControls(resetToIdleRpm = true) {
+            input.gas = false;
+            input.nos = false;
+            input.burnout = false;
+            input.steerLeft = false;
+            input.steerRight = false;
+
+            if (btnGas) btnGas.classList.remove('active');
+            if (btnNos) btnNos.classList.remove('active');
+            if (btnBurnout) btnBurnout.classList.remove('active');
+            if (btnShiftUp) btnShiftUp.classList.remove('active');
+            if (btnShiftDown) btnShiftDown.classList.remove('active');
+            if (btnLaneLeft) btnLaneLeft.classList.remove('active');
+            if (btnLaneRight) btnLaneRight.classList.remove('active');
+
+            if (resetToIdleRpm && typeof chirik !== 'undefined') {
+                chirik.rpm = chirik.valvesBent ? 0 : 900;
+                chirik.boostBar = 0;
+                chirik.isNosActive = false;
+            }
+            sound.stopAll();
+        }
+
+        function showOnlyScreen(screenId, preserveScroll = false) {
+            const screens = ['menuScreen', 'garageModal', 'visualModal', 'resultOverlay', 'raceScreen'];
+            for (const id of screens) {
+                const el = document.getElementById(id);
+                if (el) el.classList.toggle('hidden', id !== screenId);
+            }
+
+            if (screenId !== 'resultOverlay') {
+                resultAnimState.active = false;
+            }
+
+            const isRace = screenId === 'raceScreen';
+            if (!isRace) {
+                stopAllRaceControls(true);
+            }
+
+            document.body.classList.toggle('in-race', isRace);
+            tgBridge.setSwipeLock(isRace);
+
+            if (!isRace) {
+                if (!preserveScroll) {
+                    window.scrollTo({ top: 0, behavior: 'auto' });
+                }
+            } else {
+                resizeCanvas();
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 7. ПЕРЕМЕННЫЕ СИМУЛЯЦИИ, ВЫЛЕТ КЛАПАНОВ И УДЛИНЁННЫЕ ПЕРЕДАЧИ КПП
+         * ============================================================================
+         */
+        const BASE_GEAR_SPEED_AT_7000 = [0, 20.5, 34.5, 48.0, 61.0, 72.5, 89.0];
+        const PIXELS_PER_METER = 15.0;
+
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        let racePhase = 'MENU';
+        let burnoutTimer = 3.2;
+        let treeStep = 0;
+        let treeTimer = 0;
+        let raceTime = 0;
+        let activeDistance = 402;
+        let screenShake = 0;
+        let slowMoFactor = 1.0;
+        let finishSlowMoTimer = 0;
+        let shiftFlashTimer = 0;
+        let lastShiftTimestamp = 0;
+        let lastFrameTime = performance.now();
+
+        const chirik = {
+            xMeters: 0,
+            speedMs: 0,
+            rpm: 900,
+            gear: 0,
+            boostBar: 0,
+            coolantTemp: 90,
+            tireWarmth: 40,
+            nosCharge: 100,
+            isNosActive: false,
+            slipRatio: 0,
+            wheelSpin: 0,
+            pitchAngle: 0,
+            lane: 1,
+            visualLane: 1,
+            thirdPopChecked: false,
+            missedGearTarget: 0,
+            throttleCutTimer: 0,
+            gearMessageTimer: 0,
+            valvesBent: false,
+            valveBreakReason: 'RPM',
+            hoodOpenAngle: 0,
+            valveBreakAnimTime: 0,
+            flyingValves: []
+        };
+
+        const rival = {
+            xMeters: 0,
+            speedMs: 0,
+            wheelSpin: 0,
+            startDelayTimer: 0,
+            lane: 0
+        };
+
+        let trafficCars = [];
+        let particles = [];
+
+        function resizeCanvas() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = Math.floor(width * dpr);
+            canvas.height = Math.floor(height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function setBannerText(text, colorClass = 'text-amber-300') {
+            const el = document.getElementById('raceStatusBanner');
+            el.textContent = text;
+            el.className = `px-3 py-1 rounded-full bg-slate-900/90 border border-white/15 text-[10px] sm:text-xs font-black uppercase tracking-wider shadow-lg text-center max-w-full truncate ${colorClass}`;
+        }
+
+        function spawnTrafficCar(xMeters, lane) {
+            const colors = [
+                { color: '#eab308', darkColor: '#854d0e', lightColor: '#fef08a' },
+                { color: '#38bdf8', darkColor: '#0369a1', lightColor: '#bae6fd' },
+                { color: '#f43f5e', darkColor: '#881337', lightColor: '#fda4af' },
+                { color: '#a855f7', darkColor: '#581c87', lightColor: '#e9d5ff' },
+                { color: '#e2e8f0', darkColor: '#64748b', lightColor: '#ffffff' }
+            ];
+            const pick = colors[Math.floor(Math.random() * colors.length)];
+            trafficCars.push({
+                xMeters,
+                lane,
+                speedMs: 16 + Math.random() * 7,
+                color: pick.color,
+                darkColor: pick.darkColor,
+                lightColor: pick.lightColor,
+                wheelSpin: 0
+            });
+        }
+
+        function startNewRace() {
+            stopAllRaceControls(true);
+            showOnlyScreen('raceScreen');
+            const specs = getPlayerSpecs();
+            saveState.currentStage = Math.max(0, Math.min(RIVALS.length - 1, Number(saveState.currentStage) || 0));
+            const rivalData = RIVALS[saveState.currentStage];
+            const mode = saveState.gameMode;
+
+            if (mode === 'ROLL') {
+                activeDistance = 1000;
+            } else if (mode === 'TRAFFIC') {
+                activeDistance = 1200;
+            } else {
+                activeDistance = saveState.raceDistance;
+            }
+
+            raceTime = 0;
+            screenShake = 0;
+            slowMoFactor = 1.0;
+            finishSlowMoTimer = 0;
+            shiftFlashTimer = 0;
+            particles = [];
+            trafficCars = [];
+
+            chirik.xMeters = 0;
+            chirik.speedMs = 0;
+            chirik.rpm = 900;
+            chirik.gear = 0;
+            chirik.boostBar = 0;
+            chirik.coolantTemp = 90;
+            chirik.tireWarmth = 40;
+            chirik.nosCharge = specs.hasNos ? 100 : 0;
+            chirik.isNosActive = false;
+            chirik.slipRatio = 0;
+            chirik.wheelSpin = 0;
+            chirik.pitchAngle = 0;
+            chirik.lane = 1;
+            chirik.visualLane = 1;
+            chirik.thirdPopChecked = false;
+            chirik.missedGearTarget = 0;
+            chirik.throttleCutTimer = 0;
+            chirik.gearMessageTimer = 0;
+            chirik.valvesBent = false;
+            chirik.valveBreakReason = 'RPM';
+            chirik.hoodOpenAngle = 0;
+            chirik.valveBreakAnimTime = 0;
+            chirik.flyingValves = [];
+
+            rival.xMeters = 0;
+            rival.speedMs = 0;
+            rival.wheelSpin = 0;
+            rival.startDelayTimer = rivalData.reactionTime;
+            rival.lane = 0;
+
+            document.getElementById('valveWarningBanner').classList.add('hidden');
+            document.getElementById('trafficSteerRow').classList.toggle('hidden', mode !== 'TRAFFIC');
+
+            if (mode === 'ROLL') {
+                racePhase = 'RACING';
+                chirik.gear = 2;
+                chirik.speedMs = 16.7;
+                chirik.rpm = 4300;
+                chirik.tireWarmth = 100;
+                rival.xMeters = 24;
+                rival.speedMs = 18.5;
+                rival.startDelayTimer = 0;
+                setBannerText('⚡ ДОГОНЯЛКИ (ROLL RACE 60+): ДОГОНИ СОПЕРНИКА НА 1000 М!', 'text-sky-300');
+            } else if (mode === 'TRAFFIC') {
+                racePhase = 'RACING';
+                chirik.gear = 2;
+                chirik.speedMs = 16.7;
+                chirik.rpm = 4300;
+                chirik.tireWarmth = 95;
+                rival.xMeters = 8;
+                rival.speedMs = 18.0;
+                rival.startDelayTimer = 0;
+                spawnTrafficCar(150, 0);
+                spawnTrafficCar(245, 2);
+                spawnTrafficCar(340, 1);
+                setBannerText('🌃 НОЧНОЙ ПОТОК! ПЕРЕСТРАИВАЙСЯ ВЛЕВО/ВПРАВО И ОБГОНЯЙ!', 'text-purple-300');
+            } else {
+                racePhase = 'BURNOUT';
+                burnoutTimer = 3.2;
+                setBannerText(`🔥 ПРОГРЕЙ ШИНЫ (${burnoutTimer.toFixed(1)}с): ЗАЖМИ «ПРОГРЕВ» + «ГАЗ»!`, 'text-amber-300');
+            }
+
+            sound.init();
+            tgBridge.hapticImpact('light');
+            updateHUD();
+        }
+
+        function shiftGearUp() {
+            const now = performance.now();
+            if (now - lastShiftTimestamp < 160) return;
+            if (chirik.valvesBent || racePhase === 'FINISHED' || racePhase === 'MENU') return;
+
+            const specs = getPlayerSpecs();
+            if (chirik.gear < specs.maxGear) {
+                lastShiftTimestamp = now;
+                const prevGear = chirik.gear;
+                const recoveringGear = (prevGear === 0 && chirik.missedGearTarget >= 2) ? chirik.missedGearTarget : 0;
+                const targetGear = recoveringGear > 0 ? recoveringGear : (prevGear + 1);
+                sound.init();
+
+                const gearboxLvl = saveState.equippedLevel.gearbox || 0;
+                const missChance = (targetGear === 2 && recoveringGear === 0 && racePhase === 'RACING')
+                    ? Math.max(0.08, 0.28 - gearboxLvl * 0.04)
+                    : 0;
+
+                if (targetGear === 2 && recoveringGear === 0 && Math.random() < missChance) {
+                    chirik.gear = 0;
+                    chirik.missedGearTarget = 2;
+                    chirik.throttleCutTimer = 1.15;
+                    chirik.rpm = Math.max(2600, chirik.rpm * 0.68);
+                    chirik.gearMessageTimer = 1.6;
+                    screenShake = Math.max(screenShake, 6);
+                    sound.playShiftPop(false, true);
+                    tgBridge.hapticNotification('warning');
+                    setBannerText('⚙️ ХРРРР! НЕ ВОТКНУЛАСЬ 2-Я — ЖМИ «ВВЕРХ», ВТЫКАЙ 2-Ю!', 'text-rose-400');
+                    return;
+                }
+
+                chirik.missedGearTarget = 0;
+                chirik.throttleCutTimer = 0;
+                chirik.gear = targetGear;
+                if (targetGear === 3) {
+                    chirik.thirdPopChecked = false;
+                }
+                shiftFlashTimer = 0.14;
+                sound.playShiftPop(specs.maxBoost > 0 && chirik.boostBar > 0.25, chirik.gear === 2);
+                tgBridge.hapticImpact(chirik.gear === 1 ? 'heavy' : 'medium');
+
+                if (chirik.speedMs > 2) {
+                    const nextGearTopSpeed = BASE_GEAR_SPEED_AT_7000[chirik.gear] * specs.gearRatioMult;
+                    const expectedRpm = (chirik.speedMs / nextGearTopSpeed) * 7000;
+                    chirik.rpm = Math.max(2200, expectedRpm);
+                }
+            }
+        }
+
+        function shiftGearDown() {
+            const now = performance.now();
+            if (now - lastShiftTimestamp < 160) return;
+            if (chirik.valvesBent || racePhase === 'FINISHED' || racePhase === 'MENU') return;
+
+            if (chirik.gear > 0) {
+                lastShiftTimestamp = now;
+                chirik.gear--;
+                sound.init();
+                sound.playShiftPop(false);
+                tgBridge.hapticImpact('light');
+            }
+        }
+
+        function changeLane(delta) {
+            if (saveState.gameMode !== 'TRAFFIC' || racePhase !== 'RACING' || chirik.valvesBent) return;
+            const nextLane = Math.max(0, Math.min(2, chirik.lane + delta));
+            if (nextLane !== chirik.lane) {
+                chirik.lane = nextLane;
+                tgBridge.hapticSelection();
+            }
+        }
+
+        function triggerValveBendBreakage(reason = 'RPM') {
+            if (chirik.valvesBent) return;
+            chirik.valvesBent = true;
+            chirik.valveBreakReason = reason;
+            chirik.hoodOpenAngle = 0.08;
+            chirik.rpm = 0;
+            stopAllRaceControls(false);
+            racePhase = 'VALVE_BEND';
+            slowMoFactor = 0.34;
+            screenShake = 24;
+
+            sound.playValveBendExplosion();
+            tgBridge.hapticValveExplosion();
+
+            if (reason === 'OVERHEAT') {
+                setBannerText('🌡️ КРИТИЧЕСКИЙ ПЕРЕГРЕВ! РАСПАХНУЛО КАПОТ И ЗАГНУЛО КЛАПАНА! 💥', 'text-rose-400');
+            } else {
+                setBannerText('💥 ЗАГНУЛО 16 КЛАПАНОВ НА 120 ШЕСНАРЕ! 💥', 'text-rose-400');
+            }
+            document.getElementById('valveWarningBanner').classList.add('hidden');
+
+            for (let i = 0; i < 16; i++) {
+                const angle = -Math.PI * (0.18 + Math.random() * 0.64);
+                const spd = 210 + Math.random() * 340;
+                chirik.flyingValves.push({
+                    x: 48 + (Math.random() - 0.5) * 24,
+                    y: -24,
+                    vx: Math.cos(angle) * spd,
+                    vy: Math.sin(angle) * spd,
+                    rot: Math.random() * Math.PI * 2,
+                    vrot: (Math.random() - 0.5) * 26,
+                    hasSpring: i % 2 === 0,
+                    bounces: 0
+                });
+            }
+
+            for (let i = 0; i < 56; i++) {
+                const pType = i < 18 ? 'spark' : (i < 34 ? 'coolant' : 'smoke');
+                particles.push({
+                    xMeters: chirik.xMeters + 3.0 + (Math.random() - 0.5) * 0.8,
+                    yOffset: -20 - Math.random() * 14,
+                    vx: (Math.random() - 0.35) * 16,
+                    vy: -55 - Math.random() * 155,
+                    size: pType === 'smoke' ? (10 + Math.random() * 12) : (3 + Math.random() * 5),
+                    alpha: 1.0,
+                    life: 0.85 + Math.random() * 0.9,
+                    type: pType
+                });
+            }
+        }
+
+        function finishRace(isWin, failReason = '') {
+            if (racePhase === 'FINISHED') return;
+            racePhase = 'FINISHED';
+            slowMoFactor = 1.0;
+
+            stopAllRaceControls(true);
+
+            const rivalData = RIVALS[saveState.currentStage];
+            const mode = saveState.gameMode;
+            const distMult = mode === 'TRAFFIC' ? 1.8 : mode === 'ROLL' ? 1.5 : (DIST_MULTIPLIERS[activeDistance] || 1.0);
+            const stakeMult = saveState.doubleStake ? 2.0 : 1.0;
+
+            const iconEl = document.getElementById('resultIcon');
+            const titleEl = document.getElementById('resultTitle');
+            const subEl = document.getElementById('resultSubtitle');
+            const rewardEl = document.getElementById('resRewardText');
+
+            if (isWin) {
+                tgBridge.hapticNotification('success');
+                const prize = Math.round(rivalData.reward * distMult * stakeMult);
+                saveState.money += prize;
+                if (saveState.currentStage < RIVALS.length - 1) {
+                    saveState.currentStage++;
+                }
+                persistSave();
+
+                iconEl.textContent = '🏆';
+                titleEl.textContent = 'ПОБЕДА НА ФИНИШЕ!';
+                titleEl.className = 'font-display text-2xl sm:text-3xl font-black uppercase text-emerald-400 tracking-wide mb-1';
+                subEl.textContent = `120-й шеснарь обошёл «${rivalData.shortName}»! Следующий соперник разблокирован.`;
+                rewardEl.textContent = `+${prize.toLocaleString('ru-RU')} ₽`;
+                rewardEl.className = 'font-display text-lg sm:text-xl font-black text-emerald-400';
+            } else {
+                tgBridge.hapticNotification('error');
+                const penalty = saveState.doubleStake ? 2500 : 0;
+                const consolation = penalty > 0 ? -penalty : 650;
+                saveState.money = Math.max(0, saveState.money + consolation);
+                persistSave();
+
+                const isOverheatBend = chirik.valvesBent && chirik.valveBreakReason === 'OVERHEAT';
+                iconEl.textContent = chirik.valvesBent ? (isOverheatBend ? '🌡️' : '💥') : '🚨';
+                titleEl.textContent = chirik.valvesBent
+                    ? (isOverheatBend ? 'ПЕРЕГРЕВ И ОБРЫВ!' : 'ЗАГНУЛО КЛАПАНА!')
+                    : (failReason ? 'АВАРИЯ / ФАЛЬСТАРТ' : 'СОПЕРНИК ВПЕРЕДИ');
+                titleEl.className = 'font-display text-2xl sm:text-3xl font-black uppercase text-rose-500 tracking-wide mb-1';
+                subEl.textContent = failReason || (chirik.valvesBent
+                    ? (isOverheatBend
+                        ? 'Температура достигла 100%! Повело ГБЦ, распахнуло капот и загнуло 16 клапанов.'
+                        : 'Перекрут выше отсечки! Поршни встретились с 16 клапанами.')
+                    : `«${rivalData.shortName}» оказался быстрее. Прокачай мотор или подбери момент переключения.`);
+                rewardEl.textContent = consolation >= 0 ? `+${consolation} ₽` : `${consolation} ₽`;
+                rewardEl.className = consolation >= 0
+                    ? 'font-display text-lg sm:text-xl font-black text-amber-300'
+                    : 'font-display text-lg sm:text-xl font-black text-rose-400';
+            }
+
+            document.getElementById('resDistLabel').textContent = `Время (${activeDistance}м)`;
+            document.getElementById('resTimeText').textContent = `${raceTime.toFixed(2)} с`;
+            document.getElementById('resSpeedText').textContent = `${Math.round(chirik.speedMs * 3.6)} км/ч`;
+
+            startResultBackdropAnimation(isWin, chirik.valvesBent);
+            showOnlyScreen('resultOverlay');
+        }
+
+        /**
+         * ============================================================================
+         * 8. ФИЗИЧЕСКИЙ ЦИКЛ (60 FPS)
+         * ============================================================================
+         */
+        function update(rawDt) {
+            const dt = rawDt * slowMoFactor;
+            const specs = getPlayerSpecs();
+            const rivalData = RIVALS[saveState.currentStage];
+            const mode = saveState.gameMode;
+
+            screenShake *= Math.pow(0.001, rawDt);
+            if (shiftFlashTimer > 0) shiftFlashTimer = Math.max(0, shiftFlashTimer - rawDt);
+
+            if (racePhase === 'MENU' || racePhase === 'FINISHED') {
+                stopAllRaceControls(true);
+                updateParticles(rawDt);
+                return;
+            }
+
+            chirik.visualLane += (chirik.lane - chirik.visualLane) * Math.min(1, rawDt * 12);
+
+            if (racePhase === 'BURNOUT') {
+                burnoutTimer -= rawDt;
+                if (input.gas && input.burnout) {
+                    chirik.rpm = Math.min(specs.valveBendRpm - 250, chirik.rpm + 5200 * rawDt);
+                    chirik.tireWarmth = Math.min(100, chirik.tireWarmth + 34 * rawDt);
+                    chirik.wheelSpin += 26 * rawDt;
+                    chirik.slipRatio = 1.0;
+
+                    if (Math.random() < 0.85) {
+                        particles.push({
+                            xMeters: chirik.xMeters + 2.6,
+                            yOffset: -2,
+                            vx: -3 - Math.random() * 5,
+                            vy: -14 - Math.random() * 24,
+                            size: 10 + Math.random() * 14,
+                            alpha: 0.65,
+                            life: 0.7 + Math.random() * 0.5,
+                            type: 'smoke'
+                        });
+                    }
+                } else {
+                    chirik.rpm = Math.max(900, chirik.rpm - 4200 * rawDt);
+                    chirik.slipRatio = 0;
+                }
+
+                if (burnoutTimer > 0) {
+                    setBannerText(`🔥 ПРОГРЕВ ШИН (${burnoutTimer.toFixed(1)}с): ЗАЖМИ «ПРОГРЕВ» + «ГАЗ»!`, 'text-amber-300');
+                } else {
+                    racePhase = 'STAGING';
+                    treeStep = 1;
+                    treeTimer = 0.75;
+                    sound.playTreeBeep(false);
+                    tgBridge.hapticImpact('light');
+                    setBannerText('🟡 ВНИМАНИЕ НА СВЕТОФОР! ПОСТАВЬ 1-Ю ПЕРЕДАЧУ! 🟡', 'text-amber-400');
+                }
+            }
+
+            if (racePhase === 'STAGING') {
+                treeTimer -= rawDt;
+                if (input.gas && chirik.gear > 0) {
+                    finishRace(false, 'ФАЛЬСТАРТ! Ты тронулся до зелёного сигнала светофора!');
+                    return;
+                }
+                if (input.gas) {
+                    chirik.rpm = Math.min(specs.valveBendRpm - 300, chirik.rpm + 4800 * rawDt);
+                } else {
+                    chirik.rpm = Math.max(900, chirik.rpm - 3800 * rawDt);
+                }
+
+                if (treeTimer <= 0) {
+                    treeStep++;
+                    if (treeStep <= 3) {
+                        treeTimer = 0.72;
+                        sound.playTreeBeep(false);
+                        tgBridge.hapticImpact('light');
+                    } else if (treeStep === 4) {
+                        racePhase = 'RACING';
+                        sound.playTreeBeep(true);
+                        tgBridge.hapticNotification('success');
+                        setBannerText('🟢 ЗЕЛЁНЫЙ! ГАЗ В ПОЛ И ПЕРЕКЛЮЧАЙ ДО ОТСЕЧКИ! 🟢', 'text-emerald-400');
+                    }
+                }
+            }
+
+            if (racePhase === 'VALVE_BEND') {
+                chirik.valveBreakAnimTime += rawDt;
+                chirik.speedMs = Math.max(0, chirik.speedMs - 8.5 * rawDt);
+                chirik.xMeters += chirik.speedMs * dt;
+                chirik.wheelSpin += (chirik.speedMs / 0.30) * dt;
+
+                const targetHoodAngle = 1.08 + Math.sin(chirik.valveBreakAnimTime * 38) * 0.06;
+                chirik.hoodOpenAngle += (targetHoodAngle - chirik.hoodOpenAngle) * Math.min(1, rawDt * 14);
+
+                if (Math.random() < 0.85) {
+                    particles.push({
+                        xMeters: chirik.xMeters + 2.8 + (Math.random() - 0.5) * 0.6,
+                        yOffset: -24,
+                        vx: -4 - Math.random() * 6,
+                        vy: -35 - Math.random() * 65,
+                        size: 9 + Math.random() * 11,
+                        alpha: 0.78,
+                        life: 0.75 + Math.random() * 0.45,
+                        type: chirik.valveBreakReason === 'OVERHEAT' ? 'steam' : 'smoke'
+                    });
+                }
+
+                for (const v of chirik.flyingValves) {
+                    v.x += v.vx * rawDt;
+                    v.y += v.vy * rawDt;
+                    v.vy += 680 * rawDt;
+                    v.rot += v.vrot * rawDt;
+
+                    if (v.y > 10 && v.vy > 0 && v.bounces < 2) {
+                        v.y = 10;
+                        v.vy = -v.vy * 0.42;
+                        v.vx *= 0.72;
+                        v.bounces++;
+                        particles.push({
+                            xMeters: chirik.xMeters + v.x / PIXELS_PER_METER,
+                            yOffset: 10,
+                            vx: (Math.random() - 0.5) * 10,
+                            vy: -30 - Math.random() * 50,
+                            size: 3.5,
+                            alpha: 1,
+                            life: 0.35,
+                            type: 'spark'
+                        });
+                    }
+                }
+
+                rival.xMeters += rival.speedMs * dt;
+                rival.wheelSpin += (rival.speedMs / 0.31) * dt;
+
+                if (chirik.valveBreakAnimTime >= 2.4) {
+                    finishRace(false);
+                }
+            }
+
+            if (racePhase === 'RACING') {
+                raceTime += dt;
+
+                if (specs.maxBoost > 0) {
+                    const targetBoost = (input.gas && chirik.rpm > 2800)
+                        ? specs.maxBoost * Math.min(1, (chirik.rpm - 2600) / 3600)
+                        : 0;
+                    chirik.boostBar += (targetBoost - chirik.boostBar) * 6 * dt;
+                } else {
+                    chirik.boostBar = 0;
+                }
+
+                const isNosFiring = input.nos && specs.hasNos && chirik.nosCharge > 0 && chirik.gear > 0;
+                chirik.isNosActive = isNosFiring;
+                if (isNosFiring) {
+                    chirik.nosCharge = Math.max(0, chirik.nosCharge - specs.nosDrainRate * dt);
+                    if (Math.random() < 0.7) {
+                        particles.push({
+                            xMeters: chirik.xMeters - 2.1,
+                            yOffset: -6,
+                            vx: -14 - Math.random() * 8,
+                            vy: (Math.random() - 0.5) * 4,
+                            size: 6 + Math.random() * 6,
+                            alpha: 0.9,
+                            life: 0.22,
+                            type: 'nos_flame'
+                        });
+                    }
+                }
+
+                if (chirik.throttleCutTimer > 0) {
+                    chirik.throttleCutTimer = Math.max(0, chirik.throttleCutTimer - dt);
+                }
+
+                // Периодический вылет 3-й передачи под нагрузкой в нейтраль
+                if (chirik.gear === 3 && !chirik.thirdPopChecked && input.gas && chirik.rpm > 5100) {
+                    chirik.thirdPopChecked = true;
+                    const gearboxLvl = saveState.equippedLevel.gearbox || 0;
+                    const popOutChance = Math.max(0.07, 0.24 - gearboxLvl * 0.035);
+                    if (Math.random() < popOutChance) {
+                        chirik.gear = 0;
+                        chirik.missedGearTarget = 3;
+                        chirik.throttleCutTimer = 1.25;
+                        chirik.rpm = Math.max(2800, chirik.rpm * 0.65);
+                        chirik.gearMessageTimer = 1.6;
+                        screenShake = Math.max(screenShake, 7);
+                        sound.playGearPopOut();
+                        tgBridge.hapticNotification('warning');
+                        setBannerText('💥 ВЫЛЕТЕЛА 3-Я ПЕРЕДАЧА! ЖМИ «ВВЕРХ», ВТЫКАЙ 3-Ю!', 'text-amber-400');
+                    }
+                }
+
+                if (chirik.gear === 0) {
+                    if (chirik.missedGearTarget >= 2) {
+                        const safeCapRpm = Math.min(4600, specs.valveBendRpm - 1800);
+                        if (input.gas) {
+                            chirik.rpm += (safeCapRpm - chirik.rpm) * 5.5 * dt;
+                        } else {
+                            chirik.rpm = Math.max(900, chirik.rpm - 4500 * dt);
+                        }
+                    } else if (input.gas) {
+                        chirik.rpm += 6200 * dt;
+                    } else {
+                        chirik.rpm = Math.max(900, chirik.rpm - 4500 * dt);
+                    }
+                    chirik.speedMs = Math.max(0, chirik.speedMs - 2.2 * dt);
+                    chirik.slipRatio = 0;
+                } else {
+                    const gearTopSpeedAt7000 = BASE_GEAR_SPEED_AT_7000[chirik.gear] * specs.gearRatioMult;
+                    const wheelTargetRpm = (chirik.speedMs / gearTopSpeedAt7000) * 7000;
+
+                    if (input.gas && chirik.gear === 1 && chirik.speedMs < 23) {
+                        if (specs.powerHp < 250) {
+                            chirik.slipRatio = 0;
+                        } else {
+                            const warmthFactor = 0.68 + (chirik.tireWarmth / 100) * 0.42;
+                            const powerExcess = (specs.powerHp - 250) / 250;
+                            const minSlip = Math.min(0.65, 0.32 + powerExcess * 0.28);
+                            const powerToGrip = (specs.powerHp / 145) / (specs.grip * warmthFactor);
+                            chirik.slipRatio = Math.max(minSlip, Math.min(1.0, (powerToGrip - 0.55) * 1.15));
+                        }
+                    } else if (input.gas && chirik.gear === 2 && chirik.speedMs < 35 && specs.powerHp >= 400) {
+                        const warmthFactor = 0.68 + (chirik.tireWarmth / 100) * 0.42;
+                        const powerExcess = (specs.powerHp - 400) / 300;
+                        const minSlip2 = Math.min(0.60, 0.30 + powerExcess * 0.25);
+                        const powerToGrip = (specs.powerHp / 210) / (specs.grip * warmthFactor);
+                        chirik.slipRatio = Math.max(minSlip2, Math.min(0.95, (powerToGrip - 0.65) * 1.12));
+                    } else {
+                        chirik.slipRatio *= 0.88;
+                    }
+
+                    if (input.gas || isNosFiring) {
+                        const torqueCurve = 0.76 + 0.44 * Math.sin(Math.min(1, chirik.rpm / (specs.valveBendRpm - 200)) * Math.PI * 0.75);
+                        const gearLeverage = (7.2 - chirik.gear) * 0.34;
+                        const gripEfficiency = Math.max(0.60, 1.0 - chirik.slipRatio * 0.32);
+                        const overheatPenalty = chirik.coolantTemp > 112 ? 0.82 : 1.0;
+                        const nosBoost = isNosFiring ? (1.16 * specs.nosPowerMult) : 1.0;
+                        const weightFactor = 1050 / specs.weightKg;
+
+                        const currentMaxSpeedMs = specs.estMaxSpeedMs + (isNosFiring ? 3.2 : 0);
+                        const speedRatio = chirik.speedMs / currentMaxSpeedMs;
+                        const aeroDragRatio = Math.pow(Math.max(0, speedRatio), 2.4);
+                        const aeroNetFactor = Math.max(0, 1.0 - aeroDragRatio);
+
+                        const rawAccel = (specs.powerHp / 56) * weightFactor * torqueCurve * gearLeverage * gripEfficiency * (1 + chirik.boostBar * 0.34) * nosBoost * overheatPenalty;
+                        const netAccel = rawAccel * aeroNetFactor - (aeroDragRatio * 2.0);
+
+                        chirik.speedMs = Math.max(0, chirik.speedMs + netAccel * dt);
+                        chirik.pitchAngle = Math.min(0.032, Math.max(0, netAccel) * 0.0022);
+
+                        const slipRpmAdd = chirik.slipRatio * 720 + (isNosFiring ? 160 : 0);
+                        chirik.rpm = Math.max(wheelTargetRpm + slipRpmAdd, chirik.rpm - 1400 * dt);
+                    } else {
+                        chirik.speedMs = Math.max(0, chirik.speedMs - (1.8 + chirik.gear * 0.32) * dt);
+                        chirik.rpm += (wheelTargetRpm - chirik.rpm) * 10 * dt;
+                        chirik.pitchAngle *= 0.85;
+                    }
+                }
+
+                // Проверка перекрута и перегрева
+                const dangerThreshold = specs.valveBendRpm - 320;
+                const warnEl = document.getElementById('valveWarningBanner');
+                if (chirik.rpm >= dangerThreshold || chirik.coolantTemp >= 119) {
+                    warnEl.classList.remove('hidden');
+                    screenShake = Math.max(screenShake, 3.5);
+                } else {
+                    warnEl.classList.add('hidden');
+                }
+
+                if (chirik.rpm >= specs.valveBendRpm) {
+                    triggerValveBendBreakage('RPM');
+                    return;
+                }
+
+                const heatInput = (input.gas ? (chirik.rpm / 6200) * 5.2 : 0) * specs.coolingMult + (isNosFiring ? 3.2 * specs.coolingMult : 0);
+                const coolingLoss = 2.6 + (chirik.speedMs * 0.055);
+                chirik.coolantTemp = Math.max(88, Math.min(126, chirik.coolantTemp + (heatInput - coolingLoss) * dt));
+
+                if (chirik.coolantTemp >= 125.5) {
+                    triggerValveBendBreakage('OVERHEAT');
+                    return;
+                }
+
+                chirik.xMeters += chirik.speedMs * dt;
+                chirik.wheelSpin += ((chirik.speedMs * (1 + chirik.slipRatio * 1.4)) / 0.30) * dt;
+
+                // Дым из-под передних ведущих колёс при буксе — усиливается с ростом лошадиных сил
+                if (chirik.slipRatio > 0.06 && input.gas) {
+                    const hpScale = Math.max(0.35, Math.min(2.4, (specs.powerHp - 180) / 260));
+                    const spawnChance = Math.min(0.95, 0.28 + hpScale * 0.32);
+                    const puffsPerFrame = specs.powerHp >= 550 ? 2 : 1;
+                    for (let sp = 0; sp < puffsPerFrame; sp++) {
+                        if (Math.random() < spawnChance) {
+                            particles.push({
+                                xMeters: chirik.xMeters + 2.5 + (Math.random() - 0.5) * 0.45,
+                                yOffset: 3 + (Math.random() - 0.5) * 3,
+                                vx: -4.5 - Math.random() * 5.5,
+                                vy: -8 - Math.random() * (12 + hpScale * 10),
+                                size: 5 + hpScale * 6.5 + Math.random() * (4 + hpScale * 4),
+                                alpha: Math.min(0.78, 0.30 + hpScale * 0.22),
+                                life: 0.45 + hpScale * 0.25 + Math.random() * 0.25,
+                                type: 'smoke'
+                            });
+                        }
+                    }
+                }
+
+                if (rival.startDelayTimer > 0) {
+                    rival.startDelayTimer -= dt;
+                } else if (rivalData.type === 'fighter_jet') {
+                    const progress = Math.min(1.2, rival.xMeters / Math.max(402, activeDistance));
+                    const spoolStage = progress < 0.24
+                        ? 0.56
+                        : progress < 0.50
+                            ? 1.65
+                            : 3.30;
+                    const rivalRatio = rival.speedMs / rivalData.maxSpeedMs;
+                    const rivalDrag = Math.pow(Math.max(0, rivalRatio), 2.2);
+                    const jetAccel = (rivalData.accelBase * spoolStage) * Math.max(0, 1.0 - rivalDrag) - (rivalDrag * 1.1);
+                    rival.speedMs = Math.max(0, Math.min(rivalData.maxSpeedMs, rival.speedMs + jetAccel * dt));
+                } else {
+                    const rivalRatio = rival.speedMs / rivalData.maxSpeedMs;
+                    const rivalDrag = Math.pow(Math.max(0, rivalRatio), 2.3);
+                    const rivalNetAccel = rivalData.accelBase * Math.max(0, 1.0 - rivalDrag) - (rivalDrag * 1.6);
+                    rival.speedMs = Math.max(0, Math.min(rivalData.maxSpeedMs, rival.speedMs + rivalNetAccel * dt));
+                }
+                rival.xMeters += rival.speedMs * dt;
+                rival.wheelSpin += (rival.speedMs / 0.31) * dt;
+
+                if (mode === 'TRAFFIC') {
+                    for (let i = trafficCars.length - 1; i >= 0; i--) {
+                        const tc = trafficCars[i];
+                        tc.xMeters += tc.speedMs * dt;
+                        tc.wheelSpin += (tc.speedMs / 0.30) * dt;
+
+                        if (tc.lane === chirik.lane && Math.abs(tc.xMeters - chirik.xMeters) < 4.4) {
+                            screenShake = 24;
+                            sound.playValveBendExplosion();
+                            finishRace(false, 'ДТП В НОЧНОМ ПОТОКЕ! Ты зацепил попутку при перестроении.');
+                            return;
+                        }
+                        if (tc.xMeters < chirik.xMeters - 30) {
+                            trafficCars.splice(i, 1);
+                        }
+                    }
+
+                    const farthestX = trafficCars.reduce((m, c) => Math.max(m, c.xMeters), chirik.xMeters + 110);
+                    if (farthestX < chirik.xMeters + 340 && chirik.xMeters < activeDistance - 90) {
+                        const lastCar = trafficCars[trafficCars.length - 1];
+                        let randomLane = Math.floor(Math.random() * 3);
+                        if (lastCar && lastCar.lane === randomLane) {
+                            randomLane = (randomLane + 1 + Math.floor(Math.random() * 2)) % 3;
+                        }
+                        spawnTrafficCar(farthestX + 85 + Math.random() * 45, randomLane);
+                    }
+                }
+
+                if (chirik.xMeters >= activeDistance || rival.xMeters >= activeDistance) {
+                    const playerWon = chirik.xMeters >= rival.xMeters;
+                    if (finishSlowMoTimer === 0) {
+                        finishSlowMoTimer = 0.38;
+                        slowMoFactor = 0.35;
+                    }
+                    finishSlowMoTimer -= rawDt;
+                    if (finishSlowMoTimer <= 0) {
+                        finishRace(playerWon);
+                        return;
+                    }
+                }
+            }
+
+            updateParticles(rawDt);
+
+            const isRaceActive = (racePhase === 'BURNOUT' || racePhase === 'STAGING' || racePhase === 'RACING');
+            sound.update(
+                chirik.rpm,
+                input.gas,
+                chirik.boostBar,
+                chirik.slipRatio,
+                chirik.isNosActive,
+                !chirik.valvesBent,
+                isRaceActive
+            );
+        }
+
+        function updateParticles(dt) {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.xMeters += p.vx * dt * 0.22;
+                p.yOffset += p.vy * dt;
+                p.life -= dt;
+                p.alpha = Math.max(0, p.life * 1.1);
+                if (p.type === 'smoke' || p.type === 'steam') p.size += 16 * dt;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 9. ОТРИСОВКА СЦЕНЫ, АВТОМОБИЛЕЙ, ИСТРЕБИТЕЛЯ И САБВУФЕРА НА CANVAS
+         * ============================================================================
+         */
+        function drawScene() {
+            ctx.save();
+            if (screenShake > 0.2) {
+                ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+            }
+
+            const horizonY = Math.max(height * 0.46, 210);
+            const groundBottomY = height;
+            const roadHeight = Math.max(140, groundBottomY - horizonY);
+            const mode = saveState.gameMode;
+
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+            if (mode === 'TRAFFIC') {
+                skyGrad.addColorStop(0, '#020617');
+                skyGrad.addColorStop(1, '#1e1b4b');
+            } else {
+                skyGrad.addColorStop(0, '#070b14');
+                skyGrad.addColorStop(0.65, '#1e293b');
+                skyGrad.addColorStop(1, '#431407');
+            }
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, width, horizonY);
+
+            ctx.fillStyle = '#090d16';
+            const cityOffset = (chirik.xMeters * 1.8) % 240;
+            for (let bx = -240; bx < width + 240; bx += 80) {
+                const bh = 28 + Math.abs(Math.sin((bx + cityOffset) * 0.03)) * 52;
+                ctx.fillRect(bx - cityOffset, horizonY - bh, 68, bh);
+            }
+
+            const roadGrad = ctx.createLinearGradient(0, horizonY, 0, groundBottomY);
+            roadGrad.addColorStop(0, '#1e293b');
+            roadGrad.addColorStop(1, '#0f172a');
+            ctx.fillStyle = roadGrad;
+            ctx.fillRect(0, horizonY, width, roadHeight);
+
+            ctx.fillStyle = '#f97316';
+            ctx.fillRect(0, horizonY - 4, width, 4);
+
+            const pxPerMeter = mode === 'TRAFFIC' ? 5.6 : PIXELS_PER_METER;
+            const dashSpacingPx = mode === 'TRAFFIC' ? 68 : 110;
+            const cameraPx = chirik.xMeters * pxPerMeter;
+            const dashOffset = cameraPx % dashSpacingPx;
+
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+            if (mode === 'TRAFFIC') {
+                const lane1Y = horizonY + roadHeight * 0.33;
+                const lane2Y = horizonY + roadHeight * 0.66;
+                for (let x = -dashSpacingPx; x < width + dashSpacingPx; x += dashSpacingPx) {
+                    ctx.fillRect(x - dashOffset, lane1Y - 2, 34, 4);
+                    ctx.fillRect(x - dashOffset, lane2Y - 2, 34, 4);
+                }
+            } else {
+                const centerLaneY = horizonY + roadHeight * 0.44;
+                for (let x = -dashSpacingPx; x < width + dashSpacingPx; x += dashSpacingPx) {
+                    ctx.fillRect(x - dashOffset, centerLaneY - 2, 52, 4);
+                }
+            }
+
+            const playerScreenX = mode === 'TRAFFIC' ? Math.min(width * 0.16, 95) : Math.min(width * 0.28, 175);
+            const finishScreenX = playerScreenX + (activeDistance - chirik.xMeters) * pxPerMeter;
+            if (finishScreenX > -100 && finishScreenX < width + 100) {
+                const sqSize = 12;
+                for (let fy = horizonY; fy < groundBottomY; fy += sqSize) {
+                    const row = Math.floor((fy - horizonY) / sqSize);
+                    ctx.fillStyle = row % 2 === 0 ? '#ffffff' : '#090b10';
+                    ctx.fillRect(finishScreenX, fy, sqSize, sqSize);
+                    ctx.fillStyle = row % 2 === 0 ? '#090b10' : '#ffffff';
+                    ctx.fillRect(finishScreenX + sqSize, fy, sqSize, sqSize);
+                }
+            }
+
+            if (mode === 'DRAG') {
+                const treeScreenX = playerScreenX + 95 - cameraPx;
+                if (treeScreenX > -80 && treeScreenX < width + 80) {
+                    drawDragChristmasTree(treeScreenX, horizonY);
+                }
+            }
+
+            let rivalY = horizonY + roadHeight * 0.27;
+            let playerY = horizonY + roadHeight * 0.64;
+
+            if (mode === 'TRAFFIC') {
+                const laneYs = [
+                    horizonY + roadHeight * 0.20,
+                    horizonY + roadHeight * 0.48,
+                    horizonY + roadHeight * 0.76
+                ];
+                rivalY = laneYs[0];
+                playerY = laneYs[0] + (laneYs[2] - laneYs[0]) * (chirik.visualLane / 2);
+
+                for (const tc of trafficCars) {
+                    const tcX = playerScreenX + (tc.xMeters - chirik.xMeters) * pxPerMeter;
+                    if (tcX > -220 && tcX < width + 220) {
+                        drawSmoothSedan(tcX, laneYs[tc.lane], {
+                            color: tc.color,
+                            darkColor: tc.darkColor,
+                            lightColor: tc.lightColor,
+                            wheelSpin: tc.wheelSpin,
+                            rimStyle: 0
+                        }, 0.68);
+                    }
+                }
+            }
+
+            const currentRival = RIVALS[saveState.currentStage] || RIVALS[0];
+            const rivalScreenX = playerScreenX + (rival.xMeters - chirik.xMeters) * pxPerMeter;
+            if (rivalScreenX > -320 && rivalScreenX < width + 320) {
+                drawRivalCar(rivalScreenX, rivalY, currentRival, mode === 'TRAFFIC' ? 0.68 : 1.0);
+            } else if (racePhase === 'RACING' || racePhase === 'BURNOUT' || racePhase === 'STAGING') {
+                const gapMeters = Math.round(rival.xMeters - chirik.xMeters);
+                const isAhead = gapMeters > 0;
+                const badgeX = isAhead ? width - 92 : 12;
+                const badgeY = rivalY - 14;
+                ctx.save();
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+                ctx.strokeStyle = isAhead ? '#f43f5e' : '#34d399';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.roundRect(badgeX, badgeY - 12, 80, 22, 8);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = isAhead ? '#fda4af' : '#6ee7b7';
+                ctx.font = 'bold 10px "Chakra Petch", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(isAhead ? `+${gapMeters}м ➡️` : `⬅️ ${gapMeters}м`, badgeX + 40, badgeY + 2);
+                ctx.restore();
+            }
+
+            drawVaz2110Chirik(playerScreenX, playerY, ctx, mode === 'TRAFFIC' ? { scale: 0.68 } : null);
+
+            for (const p of particles) {
+                const px = playerScreenX + (p.xMeters - chirik.xMeters) * pxPerMeter;
+                const py = playerY + p.yOffset;
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, Math.min(1, p.alpha));
+                if (p.type === 'smoke' || p.type === 'steam') {
+                    ctx.fillStyle = p.type === 'steam' ? '#e2e8f0' : '#64748b';
+                    ctx.beginPath();
+                    ctx.arc(px, py, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (p.type === 'coolant') {
+                    ctx.fillStyle = '#22d3ee';
+                    ctx.beginPath();
+                    ctx.arc(px, py, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (p.type === 'nos_flame') {
+                    ctx.fillStyle = '#38bdf8';
+                    ctx.beginPath();
+                    ctx.arc(px, py, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (p.type === 'spark') {
+                    ctx.fillStyle = '#fbbf24';
+                    ctx.fillRect(px, py, 4, 4);
+                }
+                ctx.restore();
+            }
+
+            ctx.restore();
+        }
+
+        function drawDragChristmasTree(x, groundY) {
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(x - 4, groundY - 125, 8, 125);
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(x - 16, groundY - 122, 32, 92);
+
+            const lights = [
+                { y: groundY - 106, active: treeStep >= 1, color: '#facc15' },
+                { y: groundY - 84, active: treeStep >= 2, color: '#facc15' },
+                { y: groundY - 62, active: treeStep >= 3, color: '#facc15' },
+                { y: groundY - 40, active: racePhase === 'RACING', color: '#22c55e' }
+            ];
+
+            for (const l of lights) {
+                ctx.beginPath();
+                ctx.arc(x, l.y, 7, 0, Math.PI * 2);
+                ctx.fillStyle = l.active ? l.color : '#1e293b';
+                ctx.fill();
+            }
+        }
+
+        function drawDetailedWheel(cx, cy, radius, spinAngle, rimStyle, caliperColor = '#ef4444', targetCtx = ctx) {
+            const c = targetCtx;
+            c.save();
+            c.translate(cx, cy);
+
+            c.fillStyle = '#04070d';
+            c.beginPath();
+            c.arc(0, -1, radius + 3.2, Math.PI, 0);
+            c.fill();
+
+            c.fillStyle = '#0b0f17';
+            c.beginPath();
+            c.arc(0, 0, radius, 0, Math.PI * 2);
+            c.fill();
+
+            c.strokeStyle = '#1e293b';
+            c.lineWidth = 1.5;
+            c.beginPath();
+            c.arc(0, 0, radius - 1.5, 0, Math.PI * 2);
+            c.stroke();
+
+            if (rimStyle >= 1) {
+                c.fillStyle = '#64748b';
+                c.beginPath();
+                c.arc(0, 0, radius * 0.48, 0, Math.PI * 2);
+                c.fill();
+
+                c.fillStyle = caliperColor;
+                c.beginPath();
+                c.arc(radius * 0.25, -radius * 0.22, radius * 0.20, 0, Math.PI * 2);
+                c.fill();
+            }
+
+            c.rotate(spinAngle);
+
+            if (rimStyle === 0) {
+                c.fillStyle = '#475569';
+                c.beginPath();
+                c.arc(0, 0, radius * 0.56, 0, Math.PI * 2);
+                c.fill();
+                c.fillStyle = '#0f172a';
+                for (let i = 0; i < 8; i++) {
+                    const a = (i / 8) * Math.PI * 2;
+                    c.beginPath();
+                    c.arc(Math.cos(a) * radius * 0.38, Math.sin(a) * radius * 0.38, 1.5, 0, Math.PI * 2);
+                    c.fill();
+                }
+                c.fillStyle = '#94a3b8';
+                c.beginPath();
+                c.arc(0, 0, radius * 0.16, 0, Math.PI * 2);
+                c.fill();
+            } else if (rimStyle === 1) {
+                c.strokeStyle = '#facc15';
+                c.lineWidth = 1.7;
+                c.beginPath();
+                c.arc(0, 0, radius * 0.78, 0.2, 1.4);
+                c.stroke();
+                c.beginPath();
+                c.arc(0, 0, radius * 0.78, Math.PI + 0.2, Math.PI + 1.4);
+                c.stroke();
+
+                c.strokeStyle = '#e2e8f0';
+                c.lineWidth = 2.2;
+                for (let i = 0; i < 6; i++) {
+                    const a = (i / 6) * Math.PI * 2;
+                    c.beginPath();
+                    c.moveTo(0, 0);
+                    c.lineTo(Math.cos(a) * radius * 0.54, Math.sin(a) * radius * 0.54);
+                    c.stroke();
+                }
+            } else {
+                const spokeColor = rimStyle === 3 ? '#eab308' : '#e2e8f0';
+                c.strokeStyle = spokeColor;
+                c.lineWidth = 1.8;
+                c.beginPath();
+                c.arc(0, 0, radius * 0.60, 0, Math.PI * 2);
+                c.stroke();
+
+                for (let i = 0; i < 7; i++) {
+                    const a = (i / 7) * Math.PI * 2;
+                    c.beginPath();
+                    c.moveTo(0, 0);
+                    c.lineTo(Math.cos(a) * radius * 0.58, Math.sin(a) * radius * 0.58);
+                    c.stroke();
+                }
+                c.fillStyle = '#0f172a';
+                c.beginPath();
+                c.arc(0, 0, radius * 0.15, 0, Math.PI * 2);
+                c.fill();
+            }
+
+            c.restore();
+        }
+
+        function drawVaz2110Chirik(x, y, targetCtx = ctx, customState = null) {
+            const c = targetCtx;
+            const paint = getSelectedPaint();
+            const carScale = (customState && customState.scale) ? customState.scale : 1.0;
+            const stanceDrop = saveState.stanceLevel === 2 ? 6 : saveState.stanceLevel === 1 ? 3 : 0;
+            const pitch = customState ? (customState.pitchAngle || 0) : chirik.pitchAngle;
+            const wheelSpin = customState ? (customState.wheelSpin || 0) : chirik.wheelSpin;
+            const hoodAngle = customState ? (customState.hoodOpenAngle || 0) : chirik.hoodOpenAngle;
+            const flyingValves = customState ? [] : chirik.flyingValves;
+            const showFlame = customState
+                ? !!customState.showFlame
+                : (shiftFlashTimer > 0 || (input.gas && chirik.rpm > 6600 && !chirik.valvesBent));
+
+            c.save();
+            c.translate(x, y);
+            if (carScale !== 1.0) c.scale(carScale, carScale);
+
+            c.fillStyle = 'rgba(0, 0, 0, 0.65)';
+            c.beginPath();
+            c.ellipse(0, 15, 104, 13, 0, 0, Math.PI * 2);
+            c.fill();
+
+            c.save();
+            c.translate(0, stanceDrop);
+            c.rotate(-pitch);
+
+            c.fillStyle = '#64748b';
+            c.fillRect(-98, 2, 8, 4);
+            if (showFlame) {
+                c.fillStyle = '#f97316';
+                c.beginPath();
+                c.moveTo(-98, 4);
+                c.lineTo(-118 - Math.random() * 10, 0);
+                c.lineTo(-113, 8);
+                c.closePath();
+                c.fill();
+                c.fillStyle = '#fef08a';
+                c.beginPath();
+                c.arc(-102, 4, 3, 0, Math.PI * 2);
+                c.fill();
+            }
+
+            const bodyGrad = c.createLinearGradient(0, -38, 0, 8);
+            bodyGrad.addColorStop(0, paint.light);
+            bodyGrad.addColorStop(0.42, paint.hex);
+            bodyGrad.addColorStop(1, paint.dark);
+
+            const subLvl = saveState.subwooferLevel || 0;
+            const nowSec = performance.now() * 0.001;
+            const barPhase = (nowSec * 1.35) % 4;
+            let bassHit = 0;
+            let waveProgress = 0;
+            if (subLvl > 0) {
+                if (barPhase < 0.36) {
+                    waveProgress = barPhase / 0.36;
+                    bassHit = Math.sin(waveProgress * Math.PI) * 1.15;
+                } else if (barPhase >= 1.15 && barPhase < 1.38) {
+                    waveProgress = (barPhase - 1.15) / 0.23;
+                    bassHit = Math.sin(waveProgress * Math.PI) * 0.72;
+                } else if (barPhase >= 2.0 && barPhase < 2.28) {
+                    waveProgress = (barPhase - 2.0) / 0.28;
+                    bassHit = Math.sin(waveProgress * Math.PI) * 0.95;
+                } else if (barPhase >= 2.34 && barPhase < 2.54) {
+                    waveProgress = (barPhase - 2.34) / 0.20;
+                    bassHit = Math.sin(waveProgress * Math.PI) * 0.65;
+                } else if (barPhase >= 3.10 && barPhase < 3.52) {
+                    waveProgress = (barPhase - 3.10) / 0.42;
+                    bassHit = Math.sin(waveProgress * Math.PI) * 1.05;
+                }
+            }
+            const rearSquatAngle = -bassHit * (subLvl === 2 ? 0.044 : 0.024);
+
+            c.translate(56, 4);
+            c.rotate(rearSquatAngle);
+            c.translate(-56, -4);
+
+            c.fillStyle = bodyGrad;
+            c.beginPath();
+            c.moveTo(-94, 5);
+            c.quadraticCurveTo(-96, -8, -91, -17);
+            c.lineTo(-65, -19);
+            c.bezierCurveTo(-55, -28, -48, -36, -36, -36);
+            c.lineTo(10, -36);
+            c.bezierCurveTo(24, -36, 35, -24, 46, -17);
+            if (hoodAngle > 0.02) {
+                c.lineTo(89, -12);
+            } else {
+                c.quadraticCurveTo(72, -15, 92, -11);
+            }
+            c.quadraticCurveTo(97, -3, 94, 6);
+            c.closePath();
+            c.fill();
+
+            if (subLvl > 0 && bassHit > 0.04) {
+                const waveMax = subLvl === 2 ? 3 : 2;
+                for (let wi = 0; wi < waveMax; wi++) {
+                    const progress = Math.min(1, waveProgress + wi * 0.18);
+                    const waveR = 14 + progress * (subLvl === 2 ? 28 : 20);
+                    const waveAlpha = Math.max(0, (1 - progress) * (subLvl === 2 ? 0.55 : 0.38));
+                    c.strokeStyle = subLvl === 2
+                        ? `rgba(251, 146, 60, ${waveAlpha.toFixed(2)})`
+                        : `rgba(56, 189, 248, ${waveAlpha.toFixed(2)})`;
+                    c.lineWidth = 2.0 - progress * 0.8;
+                    c.beginPath();
+                    c.arc(-84, -12, waveR, Math.PI * 0.68, Math.PI * 1.32);
+                    c.stroke();
+                }
+            }
+
+            if (hoodAngle > 0.02) {
+                c.fillStyle = '#0f172a';
+                c.beginPath();
+                c.moveTo(46, -17);
+                c.lineTo(88, -12);
+                c.lineTo(88, -6);
+                c.lineTo(46, -10);
+                c.closePath();
+                c.fill();
+
+                c.fillStyle = '#94a3b8';
+                c.fillRect(54, -18, 22, 6);
+                c.fillStyle = '#ef4444';
+                c.fillRect(57, -20, 3, 3);
+                c.fillRect(62, -20, 3, 3);
+                c.fillRect(67, -20, 3, 3);
+                c.fillRect(72, -20, 3, 3);
+
+                c.save();
+                c.translate(46, -17);
+                c.rotate(-hoodAngle);
+                c.fillStyle = bodyGrad;
+                c.beginPath();
+                c.moveTo(0, 0);
+                c.quadraticCurveTo(24, -3, 45, 4);
+                c.lineTo(44, 7);
+                c.lineTo(0, 3);
+                c.closePath();
+                c.fill();
+                c.strokeStyle = paint.dark;
+                c.lineWidth = 1;
+                c.stroke();
+                c.restore();
+            }
+
+            c.strokeStyle = 'rgba(255, 255, 255, 0.30)';
+            c.lineWidth = 1.2;
+            c.beginPath();
+            c.moveTo(-88, -14);
+            c.quadraticCurveTo(0, -13, 86, -9);
+            c.stroke();
+
+            c.fillStyle = '#0f172a';
+            c.beginPath();
+            c.roundRect(-91, -1, 184, 7, 3);
+            c.fill();
+            c.fillStyle = '#1e293b';
+            c.fillRect(-40, -3, 80, 3);
+
+            if (saveState.equippedLevel.turbo >= 1) {
+                c.fillStyle = '#cbd5e1';
+                c.fillRect(83, -1, 10, 5);
+                c.strokeStyle = '#334155';
+                c.lineWidth = 0.8;
+                c.strokeRect(83, -1, 10, 5);
+            }
+
+            if (saveState.spoilerOn) {
+                c.fillStyle = paint.dark;
+                c.beginPath();
+                c.roundRect(-91, -25, 18, 4, 2);
+                c.fill();
+                c.fillRect(-85, -21, 4, 6);
+            }
+
+            c.fillStyle = saveState.tintDark ? '#050811' : '#334155';
+            c.beginPath();
+            c.moveTo(-59, -17);
+            c.quadraticCurveTo(-48, -32, -36, -33);
+            c.lineTo(9, -33);
+            c.quadraticCurveTo(23, -32, 40, -17);
+            c.closePath();
+            c.fill();
+
+            c.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+            c.lineWidth = 1.3;
+            c.beginPath();
+            c.moveTo(-34, -30);
+            c.lineTo(-20, -19);
+            c.moveTo(4, -30);
+            c.lineTo(18, -19);
+            c.stroke();
+
+            c.fillStyle = '#090d16';
+            c.fillRect(-13, -33, 4, 16);
+            c.fillStyle = '#0f172a';
+            c.fillRect(-35, -13, 6, 2.2);
+            c.fillRect(-5, -13, 6, 2.2);
+
+            c.fillStyle = paint.hex;
+            c.beginPath();
+            c.roundRect(22, -21, 9, 5, 2);
+            c.fill();
+
+            const vinylText = VINYL_STYLES[saveState.vinylStyle];
+            if (saveState.vinylStyle > 0 && vinylText) {
+                c.fillStyle = 'rgba(255,255,255,0.88)';
+                c.font = '900 9px "Chakra Petch", sans-serif';
+                c.fillText(vinylText, -32, -5);
+            }
+
+            c.fillStyle = '#f8fafc';
+            c.beginPath();
+            c.roundRect(84, -11, 9, 5, 2);
+            c.fill();
+            c.fillStyle = '#f97316';
+            c.fillRect(81, -11, 3, 5);
+
+            const beamGrad = c.createLinearGradient(93, -8, 225, 8);
+            beamGrad.addColorStop(0, 'rgba(254, 240, 138, 0.34)');
+            beamGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+            c.fillStyle = beamGrad;
+            c.beginPath();
+            c.moveTo(93, -11);
+            c.lineTo(225, -24);
+            c.lineTo(225, 16);
+            c.lineTo(93, -5);
+            c.closePath();
+            c.fill();
+
+            c.fillStyle = '#ef4444';
+            c.beginPath();
+            c.roundRect(-94, -15, 6, 7, 1.5);
+            c.fill();
+            c.fillStyle = '#f8fafc';
+            c.fillRect(-94, -12, 5, 2);
+
+            c.restore();
+
+            const wheelR = 14.5;
+            drawDetailedWheel(-56, 6, wheelR, wheelSpin, saveState.rimStyle, '#f97316', c);
+            drawDetailedWheel(56, 6, wheelR, wheelSpin, saveState.rimStyle, '#f97316', c);
+
+            for (const v of flyingValves) {
+                c.save();
+                c.translate(v.x, v.y);
+                c.rotate(v.rot);
+
+                c.strokeStyle = '#f1f5f9';
+                c.lineWidth = 2.6;
+                c.beginPath();
+                c.moveTo(0, -11);
+                c.lineTo(0, -1);
+                c.lineTo(6.5, 9);
+                c.stroke();
+
+                if (v.hasSpring) {
+                    c.strokeStyle = '#94a3b8';
+                    c.lineWidth = 1.4;
+                    c.beginPath();
+                    c.moveTo(-3, -8);
+                    c.lineTo(3, -6);
+                    c.lineTo(-3, -4);
+                    c.lineTo(3, -2);
+                    c.stroke();
+                }
+
+                c.fillStyle = '#cbd5e1';
+                c.fillRect(-5.5, -12, 11, 2.5);
+                c.restore();
+            }
+
+            c.restore();
+        }
+
+        function drawSmoothSedan(x, y, cfg, carScale = 1.0) {
+            ctx.save();
+            ctx.translate(x, y);
+            if (carScale !== 1.0) ctx.scale(carScale, carScale);
+
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+            ctx.beginPath();
+            ctx.ellipse(0, 14, 98, 12, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            const bodyGrad = ctx.createLinearGradient(0, -35, 0, 8);
+            bodyGrad.addColorStop(0, cfg.lightColor || cfg.color);
+            bodyGrad.addColorStop(0.45, cfg.color);
+            bodyGrad.addColorStop(1, cfg.darkColor || '#0f172a');
+
+            ctx.fillStyle = bodyGrad;
+            ctx.beginPath();
+            ctx.moveTo(-91, 5);
+            ctx.quadraticCurveTo(-93, -7, -89, -15);
+            ctx.lineTo(-56, -17);
+            ctx.bezierCurveTo(-46, -26, -38, -34, -27, -34);
+            ctx.lineTo(13, -34);
+            ctx.bezierCurveTo(25, -34, 34, -23, 44, -16);
+            ctx.quadraticCurveTo(68, -14, 89, -10);
+            ctx.quadraticCurveTo(95, -2, 92, 6);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.roundRect(-89, 1, 179, 5, 2.5);
+            ctx.fill();
+
+            ctx.fillStyle = '#060a14';
+            ctx.beginPath();
+            ctx.moveTo(-49, -16);
+            ctx.quadraticCurveTo(-39, -30, -26, -31);
+            ctx.lineTo(11, -31);
+            ctx.quadraticCurveTo(22, -30, 37, -16);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(-9, -31, 4, 15);
+            ctx.fillRect(-30, -13, 6, 2);
+            ctx.fillRect(-2, -13, 6, 2);
+
+            ctx.fillStyle = cfg.color;
+            ctx.beginPath();
+            ctx.roundRect(21, -20, 8, 4, 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#fef08a';
+            ctx.beginPath();
+            ctx.roundRect(83, -10, 7, 4, 1.5);
+            ctx.fill();
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.roundRect(-90, -14, 5, 6, 1.5);
+            ctx.fill();
+
+            drawDetailedWheel(-56, 6, 14.5, cfg.wheelSpin || 0, cfg.rimStyle || 0, '#ef4444');
+            drawDetailedWheel(56, 6, 14.5, cfg.wheelSpin || 0, cfg.rimStyle || 0, '#ef4444');
+
+            ctx.restore();
+        }
+
+        function drawRivalCar(x, y, rivalData, carScale = 1.0) {
+            const type = rivalData.type;
+            if (type === 'daewoo_nexia' || type === 'lada_priora' || type === 'vw_polo' || type === 'toyota_camry') {
+                drawSmoothSedan(x, y, {
+                    color: rivalData.color,
+                    darkColor: rivalData.darkColor,
+                    lightColor: rivalData.lightColor,
+                    wheelSpin: rival.wheelSpin,
+                    rimStyle: type === 'toyota_camry' || type === 'vw_polo' ? 2 : 1
+                }, carScale);
+                return;
+            }
+
+            ctx.save();
+            ctx.translate(x, y);
+            if (carScale !== 1.0) ctx.scale(carScale, carScale);
+
+            const isT80 = type === 'mercedes_t80';
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+            ctx.beginPath();
+            ctx.ellipse(0, 14, isT80 ? 134 : 100, 12, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            const wheelR = 14.5;
+
+            if (isT80) {
+                const t80Grad = ctx.createLinearGradient(0, -36, 0, 8);
+                t80Grad.addColorStop(0, '#ffffff');
+                t80Grad.addColorStop(0.5, '#cbd5e1');
+                t80Grad.addColorStop(1, '#64748b');
+
+                ctx.fillStyle = t80Grad;
+                ctx.beginPath();
+                ctx.moveTo(-130, 6);
+                ctx.quadraticCurveTo(-120, -22, -62, -24);
+                ctx.lineTo(-14, -24);
+                ctx.quadraticCurveTo(10, -37, 36, -24);
+                ctx.quadraticCurveTo(98, -20, 132, 2);
+                ctx.lineTo(130, 7);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#94a3b8';
+                ctx.beginPath();
+                ctx.moveTo(-125, -10);
+                ctx.lineTo(-138, -36);
+                ctx.lineTo(-104, -18);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.ellipse(12, -25, 18, 6, 0, Math.PI, 0);
+                ctx.fill();
+
+                ctx.fillStyle = '#0f172a';
+                ctx.font = '900 10px "Chakra Petch", sans-serif';
+                ctx.fillText('T80', -28, -6);
+
+                drawDetailedWheel(-86, 6, wheelR, rival.wheelSpin, 2, '#38bdf8');
+                drawDetailedWheel(-48, 6, wheelR, rival.wheelSpin, 2, '#38bdf8');
+                drawDetailedWheel(78, 6, wheelR, rival.wheelSpin, 2, '#38bdf8');
+            } else if (type === 'vaz2107_stock') {
+                ctx.fillStyle = '#f8fafc';
+                ctx.beginPath();
+                ctx.roundRect(-88, -17, 176, 22, 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.roundRect(-54, -34, 94, 18, 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#cbd5e1';
+                ctx.fillRect(85, -16, 4, 15);
+                ctx.strokeStyle = '#475569';
+                ctx.lineWidth = 0.8;
+                ctx.strokeRect(85, -16, 4, 15);
+
+                ctx.fillStyle = '#94a3b8';
+                ctx.fillRect(-93, 1, 186, 4);
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(-93, 1, 6, 4);
+                ctx.fillRect(87, 1, 6, 4);
+                ctx.fillRect(-86, -12, 170, 1.6);
+
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(-48, -31, 36, 13);
+                ctx.fillRect(-6, -31, 38, 13);
+
+                ctx.fillStyle = '#fef08a';
+                ctx.fillRect(82, -14, 4, 7);
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(-88, -14, 4, 7);
+
+                drawDetailedWheel(-54, 6, wheelR, rival.wheelSpin, 0);
+                drawDetailedWheel(54, 6, wheelR, rival.wheelSpin, 0);
+            } else if (type === 'mark2_tourerv' || type === 'subaru_sti') {
+                const bodyGrad = ctx.createLinearGradient(0, -35, 0, 8);
+                bodyGrad.addColorStop(0, rivalData.lightColor);
+                bodyGrad.addColorStop(0.5, rivalData.color);
+                bodyGrad.addColorStop(1, rivalData.darkColor);
+
+                ctx.fillStyle = bodyGrad;
+                ctx.beginPath();
+                ctx.moveTo(-93, 5);
+                ctx.quadraticCurveTo(-95, -7, -91, -16);
+                ctx.lineTo(-57, -18);
+                ctx.bezierCurveTo(-47, -27, -38, -35, -28, -35);
+                ctx.lineTo(11, -35);
+                ctx.bezierCurveTo(23, -35, 33, -24, 43, -17);
+                ctx.quadraticCurveTo(68, -15, 92, -11);
+                ctx.quadraticCurveTo(97, -3, 94, 6);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = rivalData.color;
+                ctx.beginPath();
+                ctx.roundRect(-91, -28, 19, 4, 2);
+                ctx.fill();
+                ctx.fillRect(-86, -24, 4, 8);
+
+                if (type === 'subaru_sti') {
+                    ctx.fillStyle = '#1e3a8a';
+                    ctx.beginPath();
+                    ctx.moveTo(52, -16);
+                    ctx.lineTo(66, -20);
+                    ctx.lineTo(68, -15);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                ctx.fillStyle = '#cbd5e1';
+                ctx.fillRect(84, -1, 10, 5);
+
+                ctx.fillStyle = '#060a14';
+                ctx.beginPath();
+                ctx.moveTo(-50, -17);
+                ctx.quadraticCurveTo(-39, -31, -27, -32);
+                ctx.lineTo(10, -32);
+                ctx.quadraticCurveTo(22, -31, 37, -17);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#fef08a';
+                ctx.beginPath();
+                ctx.roundRect(85, -11, 7, 4, 1.5);
+                ctx.fill();
+                ctx.fillStyle = '#ef4444';
+                ctx.beginPath();
+                ctx.roundRect(-92, -15, 5, 6, 1.5);
+                ctx.fill();
+
+                drawDetailedWheel(-56, 6, wheelR + 0.5, rival.wheelSpin, type === 'subaru_sti' ? 3 : 2, '#ef4444');
+                drawDetailedWheel(56, 6, wheelR + 0.5, rival.wheelSpin, type === 'subaru_sti' ? 3 : 2, '#ef4444');
+            } else if (type === 'lambo_huracan') {
+                const lamboGrad = ctx.createLinearGradient(0, -28, 0, 8);
+                lamboGrad.addColorStop(0, '#fef08a');
+                lamboGrad.addColorStop(0.5, '#eab308');
+                lamboGrad.addColorStop(1, '#854d0e');
+
+                ctx.fillStyle = lamboGrad;
+                ctx.beginPath();
+                ctx.moveTo(-96, 5);
+                ctx.quadraticCurveTo(-98, -6, -92, -16);
+                ctx.bezierCurveTo(-68, -21, -46, -27, -26, -27);
+                ctx.lineTo(6, -27);
+                ctx.bezierCurveTo(28, -25, 52, -15, 96, -4);
+                ctx.quadraticCurveTo(101, 1, 97, 6);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#090d16';
+                ctx.beginPath();
+                ctx.moveTo(-26, -14);
+                ctx.lineTo(-8, -14);
+                ctx.lineTo(-14, 2);
+                ctx.lineTo(-32, 2);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#060a14';
+                ctx.beginPath();
+                ctx.moveTo(-36, -15);
+                ctx.quadraticCurveTo(-22, -25, -10, -25);
+                ctx.lineTo(8, -25);
+                ctx.quadraticCurveTo(28, -21, 46, -14);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.roundRect(84, -6, 10, 3, 1.5);
+                ctx.fill();
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(-95, -14, 6, 4);
+
+                drawDetailedWheel(-58, 6, wheelR + 1, rival.wheelSpin, 2, '#eab308');
+                drawDetailedWheel(58, 6, wheelR + 1, rival.wheelSpin, 2, '#eab308');
+            } else if (type === 'bugatti_chiron') {
+                ctx.fillStyle = '#0c4a6e';
+                ctx.beginPath();
+                ctx.moveTo(-96, 5);
+                ctx.quadraticCurveTo(-97, -6, -93, -15);
+                ctx.bezierCurveTo(-72, -22, -48, -29, -24, -29);
+                ctx.lineTo(14, -29);
+                ctx.bezierCurveTo(32, -28, 48, -17, 96, -4);
+                ctx.quadraticCurveTo(100, 1, 97, 6);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#0284c7';
+                ctx.beginPath();
+                ctx.moveTo(-6, 6);
+                ctx.lineTo(-18, -28);
+                ctx.lineTo(14, -28);
+                ctx.bezierCurveTo(32, -27, 48, -17, 96, -4);
+                ctx.quadraticCurveTo(100, 1, 97, 6);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.strokeStyle = '#e2e8f0';
+                ctx.lineWidth = 2.6;
+                ctx.beginPath();
+                ctx.arc(-6, -11, 17, -Math.PI * 0.55, Math.PI * 0.55);
+                ctx.stroke();
+
+                ctx.fillStyle = '#090d16';
+                ctx.beginPath();
+                ctx.ellipse(95, 1, 3.5, 4.5, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#060a14';
+                ctx.beginPath();
+                ctx.moveTo(-40, -16);
+                ctx.quadraticCurveTo(-24, -26, -12, -26);
+                ctx.lineTo(14, -26);
+                ctx.quadraticCurveTo(28, -23, 44, -14);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#38bdf8';
+                ctx.beginPath();
+                ctx.roundRect(86, -6, 9, 3, 1.5);
+                ctx.fill();
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(-95, -13, 12, 2.5);
+
+                drawDetailedWheel(-58, 6, wheelR + 1, rival.wheelSpin, 2, '#38bdf8');
+                drawDetailedWheel(58, 6, wheelR + 1, rival.wheelSpin, 2, '#38bdf8');
+            } else if (type === 'fighter_jet') {
+                // Истребитель МиГ-29: отрыв от земли и подъём носа при разгоне
+                const liftRatio = Math.max(0, Math.min(1, (rival.speedMs - 48) / 48));
+                const liftY = -liftRatio * 34;
+                const takeoffAngle = -liftRatio * 0.16;
+
+                ctx.save();
+                ctx.translate(0, liftY);
+                ctx.rotate(takeoffAngle);
+
+                if (rival.speedMs > 18) {
+                    const flameLen = 28 + liftRatio * 68 + Math.random() * 14;
+                    const fGrad = ctx.createLinearGradient(-115, -10, -115 - flameLen, -10);
+                    fGrad.addColorStop(0, '#ffffff');
+                    fGrad.addColorStop(0.3, '#38bdf8');
+                    fGrad.addColorStop(0.7, '#f97316');
+                    fGrad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+                    ctx.fillStyle = fGrad;
+                    ctx.beginPath();
+                    ctx.moveTo(-112, -16);
+                    ctx.lineTo(-112 - flameLen, -10);
+                    ctx.lineTo(-112, -4);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                ctx.fillStyle = '#1e293b';
+                ctx.fillRect(-114, -16, 14, 12);
+
+                const jetGrad = ctx.createLinearGradient(0, -34, 0, 2);
+                jetGrad.addColorStop(0, '#cbd5e1');
+                jetGrad.addColorStop(0.55, '#64748b');
+                jetGrad.addColorStop(1, '#334155');
+                ctx.fillStyle = jetGrad;
+                ctx.beginPath();
+                ctx.moveTo(-102, -4);
+                ctx.lineTo(-102, -18);
+                ctx.lineTo(-36, -22);
+                ctx.quadraticCurveTo(8, -32, 42, -18);
+                ctx.lineTo(128, -9);
+                ctx.lineTo(44, -3);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#475569';
+                ctx.beginPath();
+                ctx.moveTo(-98, -18);
+                ctx.lineTo(-114, -44);
+                ctx.lineTo(-82, -44);
+                ctx.lineTo(-64, -19);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#ef4444';
+                ctx.beginPath();
+                ctx.arc(-93, -33, 4.2, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#94a3b8';
+                ctx.beginPath();
+                ctx.moveTo(-54, -10);
+                ctx.lineTo(-74, 2);
+                ctx.lineTo(14, -6);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#0284c7';
+                ctx.beginPath();
+                ctx.moveTo(2, -21);
+                ctx.quadraticCurveTo(22, -33, 44, -18);
+                ctx.closePath();
+                ctx.fill();
+
+                if (liftRatio < 0.65) {
+                    ctx.strokeStyle = '#cbd5e1';
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.moveTo(-42, -4);
+                    ctx.lineTo(-42, 8);
+                    ctx.moveTo(58, -5);
+                    ctx.lineTo(58, 8);
+                    ctx.stroke();
+                    drawDetailedWheel(-42, 10, 8.5, rival.wheelSpin, 0);
+                    drawDetailedWheel(58, 10, 7.5, rival.wheelSpin, 0);
+                }
+
+                ctx.restore();
+            }
+
+            ctx.restore();
+        }
+
+        /**
+         * ============================================================================
+         * 10. ОБНОВЛЕНИЕ HUD, АНИМАЦИЯ ФОНА РЕЗУЛЬТАТА И ГЛАВНЫЙ ЦИКЛ
+         * ============================================================================
+         */
+        function updateHUD() {
+            const specs = getPlayerSpecs();
+            const rivalData = RIVALS[saveState.currentStage];
+
+            document.getElementById('stageTitleHud').textContent = `ЭТАП ${saveState.currentStage + 1}/${RIVALS.length}: ${rivalData.shortName}`;
+            document.getElementById('rivalLegendHud').textContent = `■ ${rivalData.shortName}`;
+            document.getElementById('pilotHudLabel').textContent = `■ ${tgBridge.pilotName} (ВАЗ-2110)`;
+            document.getElementById('distHud').textContent = `${Math.min(activeDistance, Math.round(chirik.xMeters))} / ${activeDistance} м`;
+
+            document.getElementById('playerDistBar').style.width = `${Math.min(100, (chirik.xMeters / activeDistance) * 100)}%`;
+            document.getElementById('rivalDistBar').style.width = `${Math.min(100, (rival.xMeters / activeDistance) * 100)}%`;
+
+            document.getElementById('moneyDisplay').textContent = `${saveState.money.toLocaleString('ru-RU')} ₽`;
+            document.getElementById('powerSpecHud').textContent = `120-й • ${specs.powerHp} л.с.`;
+
+            const rpmShown = chirik.valvesBent ? 0 : Math.round(chirik.rpm);
+            document.getElementById('rpmDigitalDisplay').textContent = rpmShown;
+            document.getElementById('redlineLabelHud').textContent = `${specs.valveBendRpm} = ГНЁТ КЛАПАНА!`;
+
+            const rpmRatio = Math.min(1, rpmShown / specs.valveBendRpm);
+            document.getElementById('tachoNeedle').setAttribute('transform', `rotate(${-90 + rpmRatio * 180}, 60, 64)`);
+            document.getElementById('rpmLinearBar').style.width = `${Math.round(rpmRatio * 100)}%`;
+
+            const gearTxt = chirik.gear === 0 ? 'N' : `${chirik.gear}`;
+            document.getElementById('gearDisplay').textContent = gearTxt;
+            document.getElementById('topGearDisplay').textContent = gearTxt;
+            document.getElementById('maxGearBadge').textContent = `${specs.maxGear}-ST`;
+
+            const tempEl = document.getElementById('tempDigitalDisplay');
+            tempEl.textContent = `${Math.round(chirik.coolantTemp)}°C`;
+            tempEl.className = chirik.coolantTemp > 110
+                ? 'font-display text-sm sm:text-base font-black text-rose-500 leading-tight'
+                : 'font-display text-sm sm:text-base font-black text-emerald-400 leading-tight';
+
+            document.getElementById('speedDigitalDisplay').textContent = `${Math.round(chirik.speedMs * 3.6)}`;
+            document.getElementById('boostDigitalDisplay').textContent = `${chirik.boostBar.toFixed(1)}`;
+            document.getElementById('tireTempHud').textContent = `${Math.round(chirik.tireWarmth)}%`;
+            document.getElementById('tireTempMobile').textContent = `${Math.round(chirik.tireWarmth)}%`;
+
+            document.getElementById('nosAmountText').textContent = specs.hasNos ? `${Math.round(chirik.nosCharge)}%` : 'НЕТ';
+            document.getElementById('nosChargeBar').style.width = `${specs.hasNos ? chirik.nosCharge : 0}%`;
+        }
+
+        const resultBgCanvas = document.getElementById('resultBgCanvas');
+        const resultBgCtx = resultBgCanvas ? resultBgCanvas.getContext('2d') : null;
+        const resultAnimState = {
+            active: false,
+            isWin: true,
+            isValveBend: false,
+            time: 0,
+            sparks: []
+        };
+
+        function startResultBackdropAnimation(isWin, isValveBend) {
+            resultAnimState.active = true;
+            resultAnimState.isWin = isWin;
+            resultAnimState.isValveBend = isValveBend;
+            resultAnimState.time = 0;
+            resultAnimState.sparks = [];
+            if (resultBgCanvas && resultBgCtx) {
+                resultBgCanvas.width = Math.floor(window.innerWidth * dpr);
+                resultBgCanvas.height = Math.floor(window.innerHeight * dpr);
+                resultBgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+        }
+
+        function updateAndDrawResultBackdrop(dt) {
+            if (!resultAnimState.active || !resultBgCanvas || !resultBgCtx) return;
+            resultAnimState.time += dt;
+            const t = resultAnimState.time;
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            const c = resultBgCtx;
+
+            c.clearRect(0, 0, w, h);
+
+            if (resultAnimState.isWin) {
+                const roadY = h * 0.81;
+                const glow = c.createRadialGradient(w * 0.5, roadY - 25, 15, w * 0.5, roadY - 25, Math.min(w * 0.55, 340));
+                glow.addColorStop(0, 'rgba(16, 185, 129, 0.36)');
+                glow.addColorStop(0.55, 'rgba(251, 191, 36, 0.14)');
+                glow.addColorStop(1, 'rgba(9, 11, 16, 0)');
+                c.fillStyle = glow;
+                c.fillRect(0, 0, w, h);
+
+                c.fillStyle = 'rgba(15, 23, 42, 0.88)';
+                c.fillRect(0, roadY + 18, w, h - roadY);
+                c.fillStyle = 'rgba(52, 211, 153, 0.48)';
+                const dashOff = (t * 260) % 90;
+                for (let dx = -90; dx < w + 90; dx += 90) {
+                    c.fillRect(dx - dashOff, roadY + 26, 44, 3);
+                }
+
+                if (Math.random() < 0.45) {
+                    const fx = w * (0.18 + Math.random() * 0.64);
+                    const fy = h * (0.10 + Math.random() * 0.24);
+                    const fColor = ['#fbbf24', '#34d399', '#38bdf8', '#f97316'][Math.floor(Math.random() * 4)];
+                    for (let k = 0; k < 10; k++) {
+                        const a = (k / 10) * Math.PI * 2;
+                        const s = 45 + Math.random() * 75;
+                        resultAnimState.sparks.push({
+                            x: fx,
+                            y: fy,
+                            vx: Math.cos(a) * s,
+                            vy: Math.sin(a) * s,
+                            life: 0.75 + Math.random() * 0.35,
+                            color: fColor
+                        });
+                    }
+                }
+
+                for (let i = resultAnimState.sparks.length - 1; i >= 0; i--) {
+                    const sp = resultAnimState.sparks[i];
+                    sp.x += sp.vx * dt;
+                    sp.y += sp.vy * dt;
+                    sp.vy += 65 * dt;
+                    sp.life -= dt;
+                    if (sp.life <= 0) {
+                        resultAnimState.sparks.splice(i, 1);
+                        continue;
+                    }
+                    c.save();
+                    c.globalAlpha = Math.max(0, Math.min(1, sp.life));
+                    c.fillStyle = sp.color;
+                    c.beginPath();
+                    c.arc(sp.x, sp.y, 2.6, 0, Math.PI * 2);
+                    c.fill();
+                    c.restore();
+                }
+
+                const slideIn = Math.min(1, t / 0.65);
+                const ease = 1 - Math.pow(1 - slideIn, 3);
+                const carX = -160 + (w * 0.5 + 160) * ease;
+                const scale = Math.min(1.55, Math.max(1.05, w / 420));
+
+                c.save();
+                c.translate(carX, roadY);
+                c.scale(scale, scale);
+                drawVaz2110Chirik(0, 0, c, {
+                    pitchAngle: Math.sin(t * 6) * 0.012,
+                    wheelSpin: t * 18,
+                    hoodOpenAngle: 0,
+                    valvesBent: false,
+                    showFlame: Math.sin(t * 22) > 0.35
+                });
+                c.restore();
+            } else {
+                const cx = w * 0.5;
+                const cy = h * 0.22;
+
+                const redGlow = c.createRadialGradient(cx, cy, 10, cx, cy, Math.min(w * 0.5, 260));
+                redGlow.addColorStop(0, 'rgba(244, 63, 94, 0.34)');
+                redGlow.addColorStop(1, 'rgba(9, 11, 16, 0)');
+                c.fillStyle = redGlow;
+                c.fillRect(0, 0, w, h);
+
+                if (resultAnimState.isValveBend) {
+                    const cycle = (t * 2.1) % 1;
+                    const pistonOffset = cycle < 0.25 ? (cycle / 0.25) * 26 : Math.max(0, 26 * (1 - (cycle - 0.25) / 0.75));
+                    c.save();
+                    c.translate(cx - 26, cy - 86 + pistonOffset);
+                    const pGrad = c.createLinearGradient(-28, 0, 28, 0);
+                    pGrad.addColorStop(0, '#475569');
+                    pGrad.addColorStop(0.5, '#cbd5e1');
+                    pGrad.addColorStop(1, '#334155');
+                    c.fillStyle = pGrad;
+                    c.beginPath();
+                    c.roundRect(-26, -24, 52, 34, 4);
+                    c.fill();
+                    c.fillStyle = '#0f172a';
+                    c.fillRect(-26, -16, 52, 2.5);
+                    c.fillRect(-26, -10, 52, 2.5);
+                    c.restore();
+                }
+
+                const sway = Math.sin(t * 3.2) * 0.08;
+                c.save();
+                c.translate(cx, cy);
+                c.rotate(sway);
+
+                const metalGrad = c.createLinearGradient(-8, -50, 8, 50);
+                metalGrad.addColorStop(0, '#f8fafc');
+                metalGrad.addColorStop(0.5, '#94a3b8');
+                metalGrad.addColorStop(1, '#475569');
+
+                c.strokeStyle = metalGrad;
+                c.lineWidth = 10;
+                c.lineCap = 'round';
+                c.lineJoin = 'round';
+                c.beginPath();
+                c.moveTo(0, -56);
+                c.lineTo(0, -4);
+                c.lineTo(34, 44);
+                c.stroke();
+
+                c.strokeStyle = '#fb7185';
+                c.lineWidth = 2.2;
+                c.beginPath();
+                c.moveTo(-4, -6);
+                c.lineTo(4, -2);
+                c.lineTo(-2, 2);
+                c.stroke();
+
+                c.save();
+                c.translate(34, 44);
+                c.rotate(-0.62);
+                c.fillStyle = metalGrad;
+                c.beginPath();
+                c.ellipse(0, 0, 26, 6.5, 0, 0, Math.PI * 2);
+                c.fill();
+                c.strokeStyle = '#e2e8f0';
+                c.lineWidth = 1.5;
+                c.stroke();
+                c.restore();
+
+                c.strokeStyle = '#cbd5e1';
+                c.lineWidth = 3.2;
+                for (let sy = -46; sy <= -16; sy += 7.5) {
+                    c.beginPath();
+                    c.moveTo(-13, sy);
+                    c.lineTo(13, sy + 3.5);
+                    c.stroke();
+                }
+
+                c.restore();
+
+                if (Math.random() < 0.35) {
+                    resultAnimState.sparks.push({
+                        x: cx + (Math.random() - 0.5) * 14,
+                        y: cy - 4,
+                        vx: (Math.random() - 0.5) * 65,
+                        vy: -25 - Math.random() * 55,
+                        life: 0.7,
+                        color: Math.random() < 0.5 ? '#fbbf24' : '#94a3b8'
+                    });
+                }
+                for (let i = resultAnimState.sparks.length - 1; i >= 0; i--) {
+                    const sp = resultAnimState.sparks[i];
+                    sp.x += sp.vx * dt;
+                    sp.y += sp.vy * dt;
+                    sp.life -= dt;
+                    if (sp.life <= 0) {
+                        resultAnimState.sparks.splice(i, 1);
+                        continue;
+                    }
+                    c.save();
+                    c.globalAlpha = Math.max(0, Math.min(0.85, sp.life));
+                    c.fillStyle = sp.color;
+                    c.beginPath();
+                    c.arc(sp.x, sp.y, sp.color === '#94a3b8' ? 6 : 2.5, 0, Math.PI * 2);
+                    c.fill();
+                    c.restore();
+                }
+            }
+        }
+
+        function gameLoop(now) {
+            const rawDt = Math.min(0.05, (now - lastFrameTime) / 1000);
+            lastFrameTime = now;
+
+            if (racePhase !== 'MENU') {
+                update(rawDt);
+                drawScene();
+                updateHUD();
+            }
+
+            if (racePhase === 'FINISHED') {
+                updateAndDrawResultBackdrop(rawDt);
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        /**
+         * ============================================================================
+         * 11. ГЛАВНОЕ МЕНЮ, ГАРАЖ СО СВОБОДНОЙ СМЕНОЙ ТЮНИНГА И СТАЙЛИНГ
+         * ============================================================================
+         */
+        function refreshMenuUI() {
+            document.getElementById('welcomePilotBadge').textContent = `👤 ${tgBridge.pilotName}`;
+            document.getElementById('menuMoneyBadge').textContent = `${saveState.money.toLocaleString('ru-RU')} ₽`;
+
+            document.querySelectorAll('.mode-choice-btn').forEach((btn) => {
+                const isSel = btn.getAttribute('data-mode') === saveState.gameMode;
+                btn.className = isSel
+                    ? 'mode-choice-btn game-btn p-2.5 rounded-xl border-2 border-orange-500 bg-orange-500/20 text-left cursor-pointer'
+                    : 'mode-choice-btn game-btn p-2.5 rounded-xl border border-white/15 bg-slate-900 text-left cursor-pointer';
+            });
+
+            document.getElementById('classicDistanceBox').classList.toggle('hidden', saveState.gameMode !== 'DRAG');
+
+            document.querySelectorAll('.dist-choice-btn').forEach((btn) => {
+                const dist = parseInt(btn.getAttribute('data-dist'), 10);
+                const isSel = dist === saveState.raceDistance;
+                btn.className = isSel
+                    ? 'dist-choice-btn game-btn py-2 px-2 rounded-xl border-2 border-orange-500 bg-orange-500/20 text-white font-display font-black text-xs sm:text-sm cursor-pointer text-center'
+                    : 'dist-choice-btn game-btn py-2 px-2 rounded-xl border border-white/15 bg-slate-900 text-slate-300 font-display font-black text-xs sm:text-sm cursor-pointer text-center';
+            });
+
+            const select = document.getElementById('menuRivalSelect');
+            select.innerHTML = '';
+            RIVALS.forEach((r, idx) => {
+                const opt = document.createElement('option');
+                opt.value = idx;
+                opt.textContent = r.name;
+                if (idx === saveState.currentStage) opt.selected = true;
+                select.appendChild(opt);
+            });
+
+            const rData = RIVALS[saveState.currentStage];
+            const modeMult = saveState.gameMode === 'TRAFFIC' ? 1.8 : saveState.gameMode === 'ROLL' ? 1.5 : (DIST_MULTIPLIERS[saveState.raceDistance] || 1.0);
+            const stakeMult = saveState.doubleStake ? 2.0 : 1.0;
+            const totalPrize = Math.round(rData.reward * modeMult * stakeMult);
+            document.getElementById('menuRivalRewardBadge').textContent = `Приз: ${totalPrize.toLocaleString('ru-RU')} ₽`;
+
+            const stakeBtn = document.getElementById('toggleDoubleStakeBtn');
+            if (saveState.doubleStake) {
+                stakeBtn.textContent = 'ВКЛ (x2)';
+                stakeBtn.className = 'game-btn px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-display font-black text-xs cursor-pointer shrink-0';
+            } else {
+                stakeBtn.textContent = 'ВЫКЛ';
+                stakeBtn.className = 'game-btn px-3 py-1.5 rounded-xl bg-slate-800 border border-white/15 font-display font-black text-xs text-slate-300 cursor-pointer shrink-0';
+            }
+        }
+
+        function openMainMenu() {
+            racePhase = 'MENU';
+            stopAllRaceControls(true);
+            refreshMenuUI();
+            showOnlyScreen('menuScreen', false);
+        }
+
+        function openGarage(preserveScroll = false) {
+            const savedScrollY = window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
+            const savedScrollX = window.scrollX || document.documentElement.scrollLeft || document.body.scrollLeft || 0;
+
+            stopAllRaceControls(true);
+            const specs = getPlayerSpecs();
+
+            document.getElementById('garageMoneyText').textContent = `${saveState.money.toLocaleString('ru-RU')} ₽`;
+            document.getElementById('statPowerText').textContent = `${specs.powerHp} л.с.`;
+            document.getElementById('statTopSpeedText').textContent = `~${Math.round(specs.estMaxSpeedMs * 3.6)} км/ч`;
+            document.getElementById('statRedlineText').textContent = `${specs.valveBendRpm}`;
+            document.getElementById('statGearWeightText').textContent = `${specs.maxGear}-ст / ${specs.weightKg}кг`;
+
+            const container = document.getElementById('upgradesList');
+            container.innerHTML = '';
+
+            for (const upg of UPGRADES) {
+                const maxLvl = saveState.maxLevel[upg.id] || 0;
+                const eqLvl = saveState.equippedLevel[upg.id] || 0;
+                const isMaxedOut = maxLvl >= upg.maxStage;
+                const nextPrice = Math.round(upg.cost * Math.pow(1.68, maxLvl));
+                const canAfford = !isMaxedOut && saveState.money >= nextPrice;
+
+                const card = document.createElement('div');
+                card.className = 'bg-slate-950/90 border border-white/10 rounded-2xl p-3 flex flex-col justify-between gap-2';
+
+                let levelBtnsHtml = '<div class="flex items-center gap-1 mt-1.5">';
+                for (let lvl = 0; lvl <= upg.maxStage; lvl++) {
+                    const unlocked = lvl <= maxLvl;
+                    const active = lvl === eqLvl;
+                    const label = lvl === 0 ? 'СТОК' : `S${lvl}`;
+                    if (unlocked) {
+                        levelBtnsHtml += `<button type="button" data-upg="${upg.id}" data-lvl="${lvl}" class="equip-lvl-btn game-btn flex-1 py-1.5 rounded-lg font-display font-black text-[10px] transition cursor-pointer ${
+                            active
+                                ? 'bg-emerald-500 text-slate-950 shadow'
+                                : 'bg-slate-800 text-slate-300 hover:bg-slate-700 border border-white/10'
+                        }">${label}</button>`;
+                    } else {
+                        levelBtnsHtml += `<span class="flex-1 py-1.5 rounded-lg bg-slate-900/70 text-slate-600 font-display font-bold text-[10px] text-center border border-white/5">🔒</span>`;
+                    }
+                }
+                levelBtnsHtml += '</div>';
+
+                card.innerHTML = `
+                    <div>
+                        <div class="flex justify-between items-start gap-1.5">
+                            <span class="font-display font-bold text-xs text-white">${upg.name}</span>
+                            <span class="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] font-bold text-amber-300 shrink-0">${eqLvl === 0 ? 'Сток' : 'Stage ' + eqLvl}</span>
+                        </div>
+                        <p class="text-[10px] text-slate-400 mt-1 leading-snug">${upg.desc}</p>
+                        ${levelBtnsHtml}
+                    </div>
+                    <button type="button" ${!canAfford ? 'disabled' : ''} class="buy-stage-btn game-btn w-full py-2 rounded-xl font-display font-black text-[11px] uppercase tracking-wider transition ${
+                        isMaxedOut
+                            ? 'bg-slate-800 text-slate-500 cursor-default'
+                            : canAfford
+                                ? 'bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 hover:brightness-110 cursor-pointer'
+                                : 'bg-slate-800/70 text-slate-500 cursor-not-allowed'
+                    }">
+                        ${isMaxedOut ? 'МАКС. STAGE КУПЛЕН' : `КУПИТЬ STAGE ${maxLvl + 1} (${nextPrice.toLocaleString('ru-RU')} ₽)`}
+                    </button>
+                `;
+
+                card.querySelectorAll('.equip-lvl-btn').forEach((btn) => {
+                    btn.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        const targetLvl = parseInt(btn.getAttribute('data-lvl'), 10);
+                        saveState.equippedLevel[upg.id] = targetLvl;
+                        persistSave();
+                        sound.init();
+                        sound.playShiftPop(false);
+                        tgBridge.hapticSelection();
+                        openGarage(true);
+                    });
+                });
+
+                const buyBtn = card.querySelector('.buy-stage-btn');
+                if (canAfford) {
+                    buyBtn.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        sound.init();
+                        sound.playShiftPop(true);
+                        tgBridge.hapticNotification('success');
+                        saveState.money -= nextPrice;
+                        const nextLvl = maxLvl + 1;
+                        saveState.maxLevel[upg.id] = nextLvl;
+                        saveState.equippedLevel[upg.id] = nextLvl;
+                        persistSave();
+                        openGarage(true);
+                    });
+                }
+
+                container.appendChild(card);
+            }
+
+            showOnlyScreen('garageModal', preserveScroll);
+
+            if (preserveScroll) {
+                window.scrollTo(savedScrollX, savedScrollY);
+                requestAnimationFrame(() => window.scrollTo(savedScrollX, savedScrollY));
+            }
+        }
+
+        function openVisualStyling(preserveScroll = false) {
+            const savedScrollY = window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
+            const savedScrollX = window.scrollX || document.documentElement.scrollLeft || document.body.scrollLeft || 0;
+
+            stopAllRaceControls(true);
+            const paint = getSelectedPaint();
+            document.getElementById('selectedColorName').textContent = paint.name;
+
+            const swatches = document.getElementById('paintSwatches');
+            swatches.innerHTML = '';
+            PAINT_COLORS.forEach((c) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                const active = c.id === saveState.paintId;
+                btn.className = `game-btn w-10 h-10 rounded-full border-2 transition cursor-pointer ${
+                    active ? 'border-white scale-110 shadow-lg' : 'border-white/25 opacity-80 hover:opacity-100'
+                }`;
+                btn.style.backgroundColor = c.hex;
+                btn.addEventListener('click', () => {
+                    saveState.paintId = c.id;
+                    persistSave();
+                    tgBridge.hapticSelection();
+                    openVisualStyling(true);
+                });
+                swatches.appendChild(btn);
+            });
+
+            document.getElementById('tintValueText').textContent = saveState.tintDark ? 'Бункер 5%' : 'Аквариум (Сток)';
+            document.getElementById('rimValueText').textContent = RIM_STYLES[saveState.rimStyle] || RIM_STYLES[0];
+            document.getElementById('vinylValueText').textContent = VINYL_STYLES[saveState.vinylStyle] || VINYL_STYLES[0];
+            document.getElementById('spoilerValueText').textContent = saveState.spoilerOn ? 'ВКЛ (Спорт)' : 'ВЫКЛ';
+            document.getElementById('stanceValueText').textContent = STANCE_STYLES[saveState.stanceLevel] || STANCE_STYLES[0];
+            document.getElementById('subwooferValueText').textContent = SUBWOOFER_STYLES[saveState.subwooferLevel || 0] || SUBWOOFER_STYLES[0];
+
+            showOnlyScreen('visualModal', preserveScroll);
+
+            if (preserveScroll) {
+                window.scrollTo(savedScrollX, savedScrollY);
+                requestAnimationFrame(() => window.scrollTo(savedScrollX, savedScrollY));
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 12. ПРИВЯЗКА СЕНСОРНЫХ ПЕДАЛЕЙ (TOUCHSTART/TOUCHEND + POINTER EVENTS)
+         * ============================================================================
+         */
+        function bindHoldPedal(el, key) {
+            if (!el) return;
+            let activeTouchId = null;
+
+            const press = (e) => {
+                if (e && e.cancelable) e.preventDefault();
+                if (e) e.stopPropagation();
+                sound.init();
+                input[key] = true;
+                el.classList.add('active');
+            };
+            const release = (e) => {
+                if (e && e.cancelable) e.preventDefault();
+                activeTouchId = null;
+                input[key] = false;
+                el.classList.remove('active');
+            };
+
+            el.addEventListener('touchstart', (e) => {
+                if (e.changedTouches && e.changedTouches.length > 0) {
+                    activeTouchId = e.changedTouches[0].identifier;
+                }
+                press(e);
+            }, { passive: false });
+
+            el.addEventListener('touchend', (e) => {
+                if (activeTouchId === null || !e.changedTouches) {
+                    release(e);
+                    return;
+                }
+                for (let i = 0; i < e.changedTouches.length; i++) {
+                    if (e.changedTouches[i].identifier === activeTouchId) {
+                        release(e);
+                        break;
+                    }
+                }
+            }, { passive: false });
+
+            el.addEventListener('touchcancel', release, { passive: false });
+
+            el.addEventListener('pointerdown', (e) => {
+                if (e.pointerType === 'touch') return;
+                press(e);
+            }, { passive: false });
+            el.addEventListener('pointerup', (e) => {
+                if (e.pointerType === 'touch') return;
+                release(e);
+            }, { passive: false });
+            el.addEventListener('pointerleave', (e) => {
+                if (e.pointerType === 'touch') return;
+                release(e);
+            }, { passive: false });
+        }
+
+        function bindTapButton(el, fn) {
+            if (!el) return;
+            let lastTapTime = 0;
+            const trigger = (e) => {
+                if (e && e.cancelable) e.preventDefault();
+                if (e) e.stopPropagation();
+                const now = performance.now();
+                if (now - lastTapTime < 90) return;
+                lastTapTime = now;
+                sound.init();
+                el.classList.add('active');
+                fn();
+                setTimeout(() => el.classList.remove('active'), 85);
+            };
+            el.addEventListener('touchstart', trigger, { passive: false });
+            el.addEventListener('pointerdown', (e) => {
+                if (e.pointerType === 'touch') return;
+                trigger(e);
+            }, { passive: false });
+        }
+
+        bindHoldPedal(btnGas, 'gas');
+        bindHoldPedal(btnNos, 'nos');
+        bindHoldPedal(btnBurnout, 'burnout');
+        bindTapButton(btnShiftUp, shiftGearUp);
+        bindTapButton(btnShiftDown, shiftGearDown);
+        bindTapButton(btnLaneLeft, () => changeLane(-1));
+        bindTapButton(btnLaneRight, () => changeLane(1));
+
+        window.addEventListener('keydown', (e) => {
+            if (racePhase === 'MENU' || racePhase === 'FINISHED') return;
+            if (e.code === 'KeyW' || e.code === 'ArrowUp') {
+                input.gas = true;
+                btnGas.classList.add('active');
+            } else if (e.code === 'KeyE' || e.code === 'ArrowRight') {
+                if (!e.repeat) shiftGearUp();
+            } else if (e.code === 'KeyQ' || e.code === 'ArrowLeft') {
+                if (!e.repeat) shiftGearDown();
+            } else if (e.code === 'KeyA') {
+                if (!e.repeat) changeLane(-1);
+            } else if (e.code === 'KeyD') {
+                if (!e.repeat) changeLane(1);
+            } else if (e.code === 'Space' || e.code === 'KeyB') {
+                input.burnout = true;
+                btnBurnout.classList.add('active');
+            } else if (e.code === 'ShiftLeft' || e.code === 'KeyN') {
+                input.nos = true;
+                btnNos.classList.add('active');
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'KeyW' || e.code === 'ArrowUp') {
+                input.gas = false;
+                btnGas.classList.remove('active');
+            } else if (e.code === 'Space' || e.code === 'KeyB') {
+                input.burnout = false;
+                btnBurnout.classList.remove('active');
+            } else if (e.code === 'ShiftLeft' || e.code === 'KeyN') {
+                input.nos = false;
+                btnNos.classList.remove('active');
+            }
+        });
+
+        window.addEventListener('blur', () => stopAllRaceControls(true));
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) stopAllRaceControls(true);
+        });
+
+        document.querySelectorAll('.mode-choice-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                saveState.gameMode = btn.getAttribute('data-mode');
+                persistSave();
+                tgBridge.hapticSelection();
+                refreshMenuUI();
+            });
+        });
+
+        document.querySelectorAll('.dist-choice-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                saveState.raceDistance = parseInt(btn.getAttribute('data-dist'), 10);
+                persistSave();
+                tgBridge.hapticSelection();
+                refreshMenuUI();
+            });
+        });
+
+        document.getElementById('menuRivalSelect').addEventListener('change', (e) => {
+            saveState.currentStage = parseInt(e.target.value, 10) || 0;
+            persistSave();
+            tgBridge.hapticSelection();
+            refreshMenuUI();
+        });
+
+        document.getElementById('toggleDoubleStakeBtn').addEventListener('click', () => {
+            saveState.doubleStake = !saveState.doubleStake;
+            persistSave();
+            tgBridge.hapticSelection();
+            refreshMenuUI();
+        });
+
+        document.getElementById('toggleTintBtn').addEventListener('click', () => {
+            saveState.tintDark = !saveState.tintDark;
+            persistSave();
+            tgBridge.hapticSelection();
+            openVisualStyling(true);
+        });
+        document.getElementById('cycleRimBtn').addEventListener('click', () => {
+            saveState.rimStyle = (saveState.rimStyle + 1) % RIM_STYLES.length;
+            persistSave();
+            tgBridge.hapticSelection();
+            openVisualStyling(true);
+        });
+        document.getElementById('cycleVinylBtn').addEventListener('click', () => {
+            saveState.vinylStyle = (saveState.vinylStyle + 1) % VINYL_STYLES.length;
+            persistSave();
+            tgBridge.hapticSelection();
+            openVisualStyling(true);
+        });
+        document.getElementById('toggleSpoilerBtn').addEventListener('click', () => {
+            saveState.spoilerOn = !saveState.spoilerOn;
+            persistSave();
+            tgBridge.hapticSelection();
+            openVisualStyling(true);
+        });
+        document.getElementById('cycleStanceBtn').addEventListener('click', () => {
+            saveState.stanceLevel = (saveState.stanceLevel + 1) % STANCE_STYLES.length;
+            persistSave();
+            tgBridge.hapticSelection();
+            openVisualStyling(true);
+        });
+        document.getElementById('cycleSubwooferBtn').addEventListener('click', () => {
+            saveState.subwooferLevel = ((saveState.subwooferLevel || 0) + 1) % SUBWOOFER_STYLES.length;
+            persistSave();
+            tgBridge.hapticSelection();
+            openVisualStyling(true);
+        });
+
+        const openResetModal = () => {
+            tgBridge.hapticImpact('medium');
+            resetConfirmModal.classList.remove('hidden');
+        };
+        document.getElementById('menuResetProgressBtn').addEventListener('click', openResetModal);
+        document.getElementById('garageResetBtn').addEventListener('click', openResetModal);
+        document.getElementById('cancelResetBtn').addEventListener('click', () => {
+            resetConfirmModal.classList.add('hidden');
+        });
+        document.getElementById('confirmResetBtn').addEventListener('click', () => {
+            resetConfirmModal.classList.add('hidden');
+            resetAllProgress();
+        });
+
+        document.getElementById('startBtn').addEventListener('click', startNewRace);
+        document.getElementById('startGarageBtn').addEventListener('click', () => openGarage(false));
+        document.getElementById('startVisualBtn').addEventListener('click', () => openVisualStyling(false));
+        document.getElementById('openGarageHudBtn').addEventListener('click', () => openGarage(false));
+        document.getElementById('garageBackMenuBtn').addEventListener('click', openMainMenu);
+        document.getElementById('garageToVisualBtn').addEventListener('click', () => openVisualStyling(false));
+        document.getElementById('closeGarageAndRaceBtn').addEventListener('click', startNewRace);
+        document.getElementById('visualBackMenuBtn').addEventListener('click', openMainMenu);
+        document.getElementById('visualToGarageBtn').addEventListener('click', () => openGarage(false));
+        document.getElementById('visualToRaceBtn').addEventListener('click', startNewRace);
+        document.getElementById('resMenuBtn').addEventListener('click', openMainMenu);
+        document.getElementById('resGarageBtn').addEventListener('click', () => openGarage(false));
+        document.getElementById('resNextRaceBtn').addEventListener('click', startNewRace);
+
+        document.getElementById('soundToggleBtn').addEventListener('click', () => {
+            sound.init();
+            tgBridge.hapticSelection();
+            const next = !sound.enabled;
+            sound.setEnabled(next);
+            document.getElementById('iconSoundOn').classList.toggle('hidden', !next);
+            document.getElementById('iconSoundOff').classList.toggle('hidden', next);
+        });
+
+        window.addEventListener('resize', () => {
+            resizeCanvas();
+            if (resultBgCanvas && resultBgCtx && racePhase === 'FINISHED') {
+                resultBgCanvas.width = Math.floor(window.innerWidth * dpr);
+                resultBgCanvas.height = Math.floor(window.innerHeight * dpr);
+                resultBgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+        });
+
+        window.onload = () => {
+            resizeCanvas();
+            openMainMenu();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
